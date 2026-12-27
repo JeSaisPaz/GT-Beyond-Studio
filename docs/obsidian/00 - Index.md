@@ -22,6 +22,7 @@ Marks: **[owner]** decided by the owner. **[Main]** decided by Main where the ow
 - [[20 - Format Proofs]] — proof-note register per import format; research protocol
 - [[21 - Open Questions]] — every `[open]` / `[inference]` item, who proves it, what it blocks
 - [[30 - Operations]] — the `Op` spine specification (M0 core)
+- [[40 - Workflow]] — subagent-driven development: branches/worktrees, dispatch, review gates, ledger (adopted 2026-12-27)
 
 ## Library
 - [[Library/00 - Library Log]] — outside-source protocol and answers (AI-use policy check per source)
