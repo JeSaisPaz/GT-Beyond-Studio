@@ -22,6 +22,7 @@
 - [ ] `render` / `screenshot` look-tools for assistants — stubs in place, real implementations M2 / game-control wiring
 - [ ] Editor completion over the GTTS compiler (no LSP exists — Main's call; source = API manifest)
 - [ ] Pin the Studio's own GTTS declarations + define the compiler runtime (resolves M0 shortcut)
+- [ ] `gtstudio doctor`: checks node + typescript + env, explains fixes (round 6, #15)
 
 ## M1b — Script Workspace (planned, grilling round 5: AI stays external per §2; headless VM debugger; git-based versioning)
 - [ ] Editor completion (source: API manifest) in window + CLI + MCP
@@ -44,10 +45,12 @@
 - [ ] Sounds: blocked on game-side mod-sound reading (feature matrix); build-side check exists in `gtmod`
 
 ## M4 — Publish and Release
+- [ ] **One-click submit, gated go-live (round 6)**: `gtstudio publish` + window button + MCP tool → checks → id block → multipart upload → owner approval queue (`admin approve/reject`)
 - [ ] Publish button over the launcher's `publish.rs` ground
 - [ ] Workshop assigns car-id blocks above 837 (owner decision, round 2); clash check at build/install
 - [ ] Upload in parts above 100 MB (multipart / presigned URLs — Cloudflare facts in note 02)
-- [ ] C20 upload scanning rewritten per the owner's Workshop rule (round 1); Main's dissent recorded
+- [ ] C20 upload scanning rewritten per round 6: **allow everything** (assets AND the 71 game scripts); keep manifest validation, safe extraction, malware scanning; Main's narrower recommendation recorded
+- [ ] Bundle node + typescript into the installer at release (round 6, #15)
 - [ ] One-command takedown, takedown-first always (owner decision, round 3)
 - [ ] Release gate: automated checks only, no owner test (owner decision, round 1); Main's dissent recorded
 - [ ] Windows + Linux same day (Linux ships with the same "untested on real desktop" note as the game)

@@ -20,14 +20,18 @@ built on it.**
 | 12 | `gt.car.v1` renderer | missing game feature | GT Beyond (§9) | game-side task + tests | M2 "drive" |
 | 13 | Cars above 837 (C8 lift), brands/dealers, hidden cars, modern lighting | missing game features | GT Beyond (§9) | plan tasks C8/C6 + new | M2/M4 car features |
 | 14 | Control extensions: reload mod, screenshot, picture-under-mouse | partial (`--control` exists) | GT Beyond (§9) + M1 wiring | control protocol extension | M1 Test workspace, M2 click-to-find |
-| 15 | GTTS compiler runtime for the Studio product (pin declarations + define runtime) | dev runtime **defined and verified** (note 02); product pinning open | Main (M1 task) | pin declarations + define runtime | M1 editor/check off the dev machine |
-| 16 | Editor completion | missing (no LSP) | Main (Studio) | build over GTTS compiler | M1 Script workspace |
-| 17 | C20 scan rewrite scope under the owner's new Workshop rule | decided in principle (round 1) | owner re-approves the rewrite | security review with owner | M4 publish |
-| 18 | Breakpoint API location: extend `gtts-vm` (GT-PSP-Decomp) vs Studio-side wrapper | [open] (round 5) | Main proposes, owner approves the repo change | recommendation recorded in [[11b - Plan M1b - Script Workspace]] T2: extend gtts-vm | M1b debugger |
+| 15 | GTTS compiler runtime for the Studio product | **resolved round 6**: require node now + `gtstudio doctor`; bundle node+typescript into the installer at M4 release | Main | doctor command in M1; bundling task in M4 | M1/M4 |
+| 16 | Editor completion | missing (no LSP) | Main (Studio) | build over GTTS compiler; source = API manifest (M1b T1) | M1b Script workspace |
+| 17 | C20 scan rewrite scope under the owner's new Workshop rule | **resolved round 6**: allow everything — asset formats, asset hashes AND the 71 game scripts; Main's narrower recommendation (scripts protected) recorded in decisions round 6 | owner re-approves at M4 security review | M4 rewrite + review | M4 publish |
+| 18 | Breakpoint API location | **resolved round 6**: extend `gtts-vm` in GT-PSP-Decomp; owner approved the repo change; Studio re-pins after | Main implements in gtts-vm | M1b T2 | M1b debugger |
 | 19 | Annotation→source mapping API for source-level breakpoints | [open] (round 5) | Main | inspect annotation v2 persisted format (GT-PC-dev note 30) | M1b source-level breakpoints |
 | 20 | Git absent on a user machine (versioning) | [open] (round 5) | Main | loud diagnostic + documented requirement; fallback decision | M1b versioning |
 
 Resolved during grilling (kept here so they are not re-asked): Cloudflare >100 MB limit (proved,
 note 02); car-id allocation (Workshop assigns blocks, round 2); takedown rule (takedown first,
 round 3); build gate (lifted, round 1); MCP rights (owner's design stands, round 2); importer
-sandbox (sandboxed helper, round 2); release gate (checks only, owner, round 1).
+sandbox (sandboxed helper, round 2); release gate (checks only, owner, round 1); AI interactivity
+(§2 kept — external assistants over MCP, round 5); debugger shape (headless VM first, round 5);
+versioning model (git-based, round 5); M1b placement (round 5); **publish flow (one-click submit,
+gated go-live, round 6); C20 scope (allow everything incl. the 71 scripts, round 6); breakpoint API
+(extend gtts-vm, round 6); compiler runtime (require node now + doctor, bundle at M4, round 6)**.

@@ -33,8 +33,8 @@ GitLens"; decisions recorded in [[01 - Decisions]] round 5). Runs after M1.
   (vanilla TS, no bundler). CLI/window/MCP parity per design §4/§5.
 - **T2 Debugger CLI.** `gtstudio debug run|break|step|state` over `gtts-vm` (git dep): run a
   compiled module headless, set breakpoints, step with `step_thread`, print `ThreadState`/trace as
-  JSON. Tests with a fixture module. Breakpoint API location is [open] #18 — Main's recommendation:
-  extend `gtts-vm` in GT-PSP-Decomp (the engine's home), owner approves the repo change.
+  JSON. Tests with a fixture module. **Breakpoint API location resolved (round 6): extend `gtts-vm`
+  in GT-PSP-Decomp — owner approved the repo change; the Studio re-pins its git dependency after.**
 - **T3 Debugger surface.** MCP tools (`debug_run`, `debug_step`, `debug_state` — assistants are
   users of equal rank) and the window Debug panel, once the CLI proves the engine slice.
 - **T4 Git versioning.** `gtstudio new` initializes a git repo with an initial scaffold commit
@@ -44,8 +44,8 @@ GitLens"; decisions recorded in [[01 - Decisions]] round 5). Runs after M1.
 - **T5 Completion UX.** Popup in the Script workspace editor, accept with Tab; candidates from T1.
 
 ## Open items (in [[21 - Open Questions]])
-#18 breakpoint API location · #19 annotation→source mapping API · #20 git-absence fallback ·
-#15 declaration/runtime pinning (shared with M1).
+#19 annotation→source mapping API · #20 git-absence fallback · #15 runtime pinning (resolved
+round 6: doctor now, bundle at M4 — the doctor command itself is an M1 task).
 
 ## Exit criteria
 - Completion works in the window Script workspace, the CLI and over MCP.

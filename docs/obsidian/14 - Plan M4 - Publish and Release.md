@@ -3,24 +3,31 @@
 Back to [[00 - Index]]. Owner decisions from grilling rounds 1–3 are binding here; Main's dissents
 are recorded in [[01 - Decisions]].
 
-## Publish
-- One button sends the mod to the Workshop; ground: the launcher's `publish.rs` (verified).
+## Publish — one-click submit, gated go-live (owner decision, round 6)
+- **The flow**: `gtstudio publish` / window Publish button / MCP `publish` tool — one action for the
+  author. It runs every check, assigns the Workshop car-id block, uploads in parts, and files the
+  mod into the **owner's approval queue** with a pending status shown to the author. One click for
+  the owner to approve or reject (`gtstudio admin approve <mod-id>` / `reject <mod-id>`). §8 stays:
+  nothing goes live without the owner; submission is one click. Auto go-live and trusted-author
+  fast lane were declined (round 6).
+- Ground: the launcher's `publish.rs` (verified).
 - **Car-id blocks (owner, round 2)**: at first publish the Workshop assigns the mod a car-id block
   above 837 (u16 space); local base id in `studio.toml` checked at build; launcher refuses/warns on
   clash at install.
 - **Upload in parts**: single requests above 100 MB are refused on Free/Pro Cloudflare plans
   (verified, note 02); above ~100 MiB use multipart (parts ≥ 5 MiB) or presigned S3 URLs. 250 MB
   mods (owner) therefore upload in parts; today's limits (64 MiB per file, 256 MiB unpacked) must
-  follow (design §8).
+  follow (design §8). Automatic inside the one click — the author never thinks about it.
 
-## Workshop rule change (owner, round 1) — C20 rewrite
-- The owner's new rule wins: Workshop mods may carry console-game assets with the author's source
-  statement shown on the mod page; the owner approves each mod personally.
-- C20 (GT-PC-dev plan task: upload scanning with game-asset rejection by signature — GT.VOL, ISO,
-  TXS3, 3LDM, SpecDB — and hash deny-list) must be **rewritten**: keep manifest validation, safe
-  extraction limits, malware scanning; remove game-asset rejection for car formats per the owner's
-  rule. Main's dissent (recipes-only) is recorded; the security review of the rewrite should happen
-  with the owner explicitly re-approving the reduced scanning.
+## Workshop rule change (owner, rounds 1 + 6) — C20 rewrite
+- Round 1: the owner's new rule wins — Workshop mods may carry console-game assets with the
+  author's source statement shown on the mod page; the owner approves each mod personally.
+- Round 6 (resolves #17): **allow everything** — C20's game-content rejection is removed entirely:
+  asset formats, asset hash deny-list AND the 71 shipped game scripts (.adc). Main's narrower
+  recommendation (assets allowed, script deny-list kept — code vs content) is recorded in
+  [[01 - Decisions]] round 6; the M4 security review should look at script redistribution
+  explicitly with the owner re-approving the reduced scanning.
+- Keep regardless: manifest validation, safe extraction limits, malware scanning.
 - Source statement: the author states the source of his models; it is shown on the mod's page
   (design §8, owner).
 

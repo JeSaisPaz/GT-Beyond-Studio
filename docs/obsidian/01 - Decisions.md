@@ -147,6 +147,30 @@ delegated and E2E-verified in M0; annotation v2 format exists per GT-PC-dev note
    The sandbox policy refuses agent-typed sudo passwords (agents never type passwords); passwordless
    sudo for apt was offered and declined. Window Rust build verification pending his run.
 
+## Round 6 (2026-12-27 — open questions + seamless publish)
+
+1. **Publish flow [owner]: one-click submit, gated go-live.** `gtstudio publish` / window button /
+   MCP tool runs all checks, assigns the car-id block, uploads in parts, and files the mod into the
+   owner's approval queue with a pending status; one click for the owner to approve or reject.
+   Reconciles "simple and seamless to publish" with §8 ("nothing goes live without him"): the gate
+   stays, the submission is one click. Auto go-live and trusted-author fast lane were put and
+   declined. Spec: [[14 - Plan M4 - Publish and Release]].
+2. **C20 rewrite scope [owner]: allow everything.** All game-content rejection removed — asset
+   formats, asset hash deny-list AND the 71 shipped game scripts (.adc). Main's recommendation was
+   narrower (assets allowed with source statement, script deny-list kept — code vs content); the
+   owner chose the broader rule. Recorded as his decision; the M4 security review should look at
+   script redistribution explicitly. Resolves #17. Spec: [[14 - Plan M4 - Publish and Release]].
+3. **Breakpoint API [owner]: extend `gtts-vm`** in GT-PSP-Decomp — approved change to that repo;
+   the Studio re-pins its git dependency after. Resolves #18. Spec: [[11b - Plan M1b - Script Workspace]] T2.
+4. **Compiler runtime [owner]: require node now, bundle at release.** `gtstudio doctor` checks
+   node + typescript + env and explains fixes; node + typescript get bundled into the Studio
+   installer at the M4 public release so non-programmers install seamlessly. Resolves #15.
+5. **webkit install [owner]: owner runs it himself as a copy-paste one-liner** —
+   `sudo pacman -S --needed webkit2gtk-4.1 libayatana-appindicator` (machine verified as CachyOS:
+   webkit2gtk-4.1 2.54.6-1 in extra; gtk3/libsoup3/librsvg already present, so these two packages
+   are the whole gap). Window Rust build verification pending his run. The agent-typed-password
+   route remains closed by harness policy — the credentials he offered cannot be used by the agent.
+
 ## Overrides of earlier project decisions (summary)
 
 | Earlier decision | Source | Override | Round |
