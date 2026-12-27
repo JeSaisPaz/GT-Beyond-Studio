@@ -11,7 +11,9 @@ dispatch). Depends on: M1-completion Task 2 (declaration pinning) for Task 1's m
 - Shared code from GT-PSP-Decomp pinned `v0.3.0`; pinned declaration assets from M1-completion
   Task 2 are the data source (no new copies).
 - Trust boundary: project files are stranger input; malformed → diagnostic, file untouched.
-- Parity rule (design §4/§5): every window action lands as CLI command + MCP tool in the same task.
+- Parity rule (design §4/§5): every window action lands as CLI command + MCP tool **within the same
+  plan** — tasks may sequence CLI/MCP before window surfaces (Task 3), all on one branch and
+  reviewed together at plan end.
 - Tests gate everything: `cargo test --workspace --exclude studio-window` green; tests control
   their environment (temp git repos, pinned assets) and never depend on machine state.
 - Git absence on a user machine → loud diagnostic with fix hint, never silent (#20).
