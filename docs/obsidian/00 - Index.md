@@ -28,6 +28,8 @@ Marks: **[owner]** decided by the owner. **[Main]** decided by Main where the ow
 - `2026-12-26-studio.md` — the agreed design · `2026-12-26-studio-checklist.md` — milestone checklist
 - `2026-12-27-m1-completion.md` — SDD execution plan (doctor, declaration pinning; branch dev/m1)
 - `2026-12-27-v1-release.md` — **v1 release plan: scope, per-item checklists, execution queue, release gate**
+- `2026-12-27-v1-script-tools.md` — SDD plan: completion engine, git versioning CLI, window surfaces
+- `2026-12-27-gtts-vm-breakpoints-proposed.md` — proposed gtts-vm breakpoint API (issue #2 P0, owner-approved)
 
 ## Library
 - [[Library/00 - Library Log]] — outside-source protocol and answers (AI-use policy check per source)
