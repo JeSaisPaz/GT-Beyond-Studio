@@ -66,7 +66,11 @@ Worker request-size limits. Consequence: 250 MB mods upload in parts (M4 task).
   passes NODE_PATH through, `paths.rs`). With these, `gtstudio check`/`build` compile GTTS scripts
   to `build/adc/scripts/main.adc`, exit 0. Documented setup: `docs/modding.md` ("You need GT Beyond
   with your game built, Rust 1.99 and Node 22… `npm ci --prefix tools/adhoc`").
-
+- **Window build verified 2026-12-27**: the machine is CachyOS (pacman); the owner ran
+  `sudo pacman -S --needed webkit2gtk-4.1 libayatana-appindicator` (webkit2gtk-4.1 2.54.6-1, extra;
+  gtk3/libsoup3/librsvg were already present). After that, `cargo build -p studio-window` exits 0
+  and produces `target/debug/gt-studio`. DISPLAY=:0 (live desktop) — interactive smoke run offered,
+  not yet done.
 ## Still missing game-side at 0.3.0 (inputs to [[03 - Feature Matrix]])
 - Sounds from a mod package (0.3.0 plays music from the data folder `music/`, not from mods).
 - Per-mod HD picture packs (game reads HD packs by hash; no pack per mod yet).

@@ -3,9 +3,10 @@
 Back to [[00 - Index]]. Builds on the M0 spine ([[10 - Plan M0 - Spine]]); nothing here may create a
 second mutation path — the window and the MCP server call `studio_core::apply` ([[30 - Operations]]).
 
-**Status 2026-12-27: MCP server done and verified; window scaffolded, frontend compiles, Rust build
-blocked on the sandbox missing libwebkit2gtk-4.1 — owner runs the install himself (round 5),
-verification pending his run.**
+**Status 2026-12-27: MCP server done and verified; window BUILDS — `cargo build -p studio-window`
+exit 0 after the owner's pacman install (`webkit2gtk-4.1` + `libayatana-appindicator`); binary
+`target/debug/gt-studio`. Desktop smoke run offered, not yet done. SDD loop running for the M1
+completion tasks (plan `docs/plans/2026-12-27-m1-completion.md`, branch `dev/m1`, workflow note 40).**
 
 ## Gap decisions (Main's calls, closing the five M1 gaps — recorded in [[01 - Decisions]])
 1. **Frontend stack**: vanilla TypeScript + HTML/CSS, `tsc` alone, no bundler/framework — follows the
@@ -65,11 +66,12 @@ verification pending his run.**
   centre, properties right, history bottom; GT PSP dark-metal palette (roots: `page_layout.mjs`
   INK/BLUE/DARK). Functional M1 slice: open/new project, Data workspace car table with
   price/power/weight edits through `op`, Script workspace with check/build output, history log.
-- **Rust build blocked in this sandbox**: `javascriptcoregtk-4.1` pkg-config fails —
-  libwebkit2gtk-4.1-dev not installed and the sandbox policy refuses agent-typed sudo passwords.
-  Owner runs `sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev`
-  (or sets up passwordless sudo for apt); then `cargo build -p studio-window` is the verification.
-  CI excludes studio-window until it installs those deps (`ci.yml` comment).
+- **Rust build VERIFIED 2026-12-27**: after the owner ran `sudo pacman -S --needed webkit2gtk-4.1
+  libayatana-appindicator` on his CachyOS machine, `cargo build -p studio-window` finishes exit 0
+  (1m23s; binary `target/debug/gt-studio`). The earlier block (sandbox missing libwebkit2gtk-4.1,
+  agent-typed sudo refused by harness policy) is resolved. Interactive smoke run on the desktop
+  (DISPLAY=:0) offered to the owner, not yet done. CI excludes studio-window until it installs
+  those deps (`ci.yml` comment).
 
 ## Game-control wiring (Test workspace)
 - One button starts the game with the mod and shows its log, over the existing launch contract and
