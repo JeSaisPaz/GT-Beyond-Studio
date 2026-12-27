@@ -23,6 +23,13 @@
 - [ ] Editor completion over the GTTS compiler (no LSP exists — Main's call; source = API manifest)
 - [ ] Pin the Studio's own GTTS declarations + define the compiler runtime (resolves M0 shortcut)
 
+## M1b — Script Workspace (planned, grilling round 5: AI stays external per §2; headless VM debugger; git-based versioning)
+- [ ] Editor completion (source: API manifest) in window + CLI + MCP
+- [ ] `gtstudio debug`: headless VM debugger (breakpoints/step/state) over gtts-vm, JSON output + MCP tools
+- [ ] Window Debug panel (after the CLI proves the engine slice)
+- [ ] Git-based versioning: `gtstudio new` git init + initial commit; log/blame/diff CLI + window views
+- [ ] Open items #18–#20 resolved before their tasks (`21 - Open Questions.md`)
+
 ## M2 — Cars and Pictures
 - [ ] Sandboxed helper process for every importer (owner decision, round 2)
 - [ ] Importers: glTF, FBX, OBJ; GT PSP `3LDM` v2

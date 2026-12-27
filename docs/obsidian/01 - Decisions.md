@@ -121,6 +121,32 @@ quoted where it matters.
 - **MCP server scope**: stdio server bound to `--project` at startup; no per-call project override
   (smaller surface, matches "the project it shows"). Token variant comes with the window task.
 
+## Round 5 (2026-12-27 — script-workspace branch: editor, debugger, versioning, AI interactivity)
+
+Owner asked for "an editor/compiler/debugger with AI interactivity (like Gemini in VS Code) for
+users to write their GTTS mods, also versioning like GitLens". Grilled in one round; facts verified
+first (gtts-vm `step_thread`/`ThreadState`/`trace` exist, no breakpoint API; compiler `gtsc`
+delegated and E2E-verified in M0; annotation v2 format exists per GT-PC-dev note 30).
+
+1. **AI interactivity [owner]: keep §2** — "No AI built in. An assistant connects from outside"
+   stands. External assistants connect over the built-in MCP server (verified end-to-end); an
+   assistant in VS Code or any MCP client can already write/check/build mods against a project.
+   No built-in AI panel, no provider keys, no vendor lock-in. Main recommended keeping §2; owner
+   accepted. (Built-in AI and hybrid one-click-MCP options were put and declined.)
+2. **Debugger [owner]: headless VM debugger first** — breakpoints/step/inspect over `gtts-vm`;
+   works without the game, testable now. In-game debugging deferred (needs GT Beyond §9 control
+   extensions); diagnostics-only rejected.
+3. **Versioning [owner]: git-based, GitLens-style** — window shells out to git on the plain
+   project folder (design §4.1); `gtstudio new` initializes a git repo. Journal-based version
+   store rejected (duplicates git); `.studio/undo.jsonl` stays undo-only.
+4. **Placement [owner]: new milestone M1b** ("Script workspace") after M1 — completion + debugger
+   + versioning as one milestone. Plan: [[11b - Plan M1b - Script Workspace]]. Folding into M1 or
+   pushing to M2+ were put and declined.
+5. **webkit blocker [owner]: owner runs the install himself** —
+   `sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev`.
+   The sandbox policy refuses agent-typed sudo passwords (agents never type passwords); passwordless
+   sudo for apt was offered and declined. Window Rust build verification pending his run.
+
 ## Overrides of earlier project decisions (summary)
 
 | Earlier decision | Source | Override | Round |

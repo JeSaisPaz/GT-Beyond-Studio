@@ -14,7 +14,8 @@ Marks: **[owner]** decided by the owner. **[Main]** decided by Main where the ow
 - [[02 - Ground Truth 0.3.0]] — what is verified to exist at GT Beyond / GT-PSP-Decomp v0.3.0, with sources
 - [[03 - Feature Matrix]] — the release instrument: each design §3 area × ground × unlock condition × milestone
 - [[10 - Plan M0 - Spine]] — milestone M0: repository, Op spine, `gtstudio` CLI (in progress)
-- [[11 - Plan M1 - Window and MCP]] — Tauri window, workspaces, MCP server
+- [[11 - Plan M1 - Window and MCP]] — Tauri window, workspaces, MCP server (MCP done; window build pending webkit)
+- [[11b - Plan M1b - Script Workspace]] — editor completion, headless VM debugger, git versioning (planned, grilling round 5)
 - [[12 - Plan M2 - Cars and Pictures]] — importers, repair/fit/paint, `gt.car.v1`, pictures
 - [[13 - Plan M3 - Menus Championships Sounds]] — menu editor, championships, sounds
 - [[14 - Plan M4 - Publish and Release]] — publish, Workshop id blocks, upload, takedown, release gate

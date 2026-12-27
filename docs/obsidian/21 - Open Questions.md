@@ -23,6 +23,9 @@ built on it.**
 | 15 | GTTS compiler runtime for the Studio product (pin declarations + define runtime) | dev runtime **defined and verified** (note 02); product pinning open | Main (M1 task) | pin declarations + define runtime | M1 editor/check off the dev machine |
 | 16 | Editor completion | missing (no LSP) | Main (Studio) | build over GTTS compiler | M1 Script workspace |
 | 17 | C20 scan rewrite scope under the owner's new Workshop rule | decided in principle (round 1) | owner re-approves the rewrite | security review with owner | M4 publish |
+| 18 | Breakpoint API location: extend `gtts-vm` (GT-PSP-Decomp) vs Studio-side wrapper | [open] (round 5) | Main proposes, owner approves the repo change | recommendation recorded in [[11b - Plan M1b - Script Workspace]] T2: extend gtts-vm | M1b debugger |
+| 19 | Annotation→source mapping API for source-level breakpoints | [open] (round 5) | Main | inspect annotation v2 persisted format (GT-PC-dev note 30) | M1b source-level breakpoints |
+| 20 | Git absent on a user machine (versioning) | [open] (round 5) | Main | loud diagnostic + documented requirement; fallback decision | M1b versioning |
 
 Resolved during grilling (kept here so they are not re-asked): Cloudflare >100 MB limit (proved,
 note 02); car-id allocation (Workshop assigns blocks, round 2); takedown rule (takedown first,
