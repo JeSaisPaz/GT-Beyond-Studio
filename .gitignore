@@ -1,0 +1,5 @@
+/target
+**/build/
+.studio/
+node_modules/
+*.log

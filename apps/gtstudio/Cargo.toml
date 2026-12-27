@@ -1,0 +1,19 @@
+[package]
+name = "gtstudio"
+description = "GT Beyond Studio command line: every operation, plus new, check, build, test, publish"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "gtstudio"
+path = "src/main.rs"
+
+[dependencies]
+studio-core = { path = "../../crates/studio-core" }
+gtmod = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.3.0" }
+serde_json = "1"
+
+[dev-dependencies]
+serde_json = "1"

@@ -1,0 +1,17 @@
+[package]
+name = "studio-core"
+description = "GT Beyond Studio core: project layout and the one set of operations (Op) with undo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Shared code from GT-PSP-Decomp, pinned to a release tag (design 4: nothing is copied).
+gtmod = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.3.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml_edit = "0.25"
+
+[dev-dependencies]
+toml_edit = "0.25"
