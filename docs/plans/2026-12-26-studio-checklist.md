@@ -13,7 +13,7 @@
 - [x] First ops: `add_car`, `set_car_data` (price, power, weight; defaults marked per §6.4), `undo`
 - [x] Tests: layout, ops, undo, malformed-input diagnostics, CLI exit codes
 - [x] `test`/`publish` honest stubs (exit 2, JSON diagnostic) until their milestones
-- [ ] CI workflow file (added when the public repository exists)
+- [x] CI workflow file (`.github/workflows/ci.yml`: `cargo test --workspace` on push/PR)
 
 ## M1 — Window and MCP
 - [ ] Tauri window (pin `=2.13.1` as the launcher), six workspaces shell
