@@ -26,6 +26,7 @@ built on it.**
 | 18 | Breakpoint API location | **resolved round 6**: extend `gtts-vm` in GT-PSP-Decomp; owner approved the repo change; Studio re-pins after | Main implements in gtts-vm | M1b T2 | M1b debugger |
 | 19 | Annotation→source mapping API for source-level breakpoints | [open] (round 5) | Main | inspect annotation v2 persisted format (GT-PC-dev note 30) | M1b source-level breakpoints |
 | 20 | Git absent on a user machine (versioning) | [open] (round 5) | Main | loud diagnostic + documented requirement; fallback decision | M1b versioning |
+| 21 | `gtstudio new` still needs GT_REPO_ROOT or a cargo checkout: gtmod's own `new` reads `api/*.d.ts` from its repo_root before the Studio layer runs (found by implementer-t2, Task 2) | [open] (SDD Task 2, 2026-12-27) | owner approves a GT-PSP-Decomp change (e.g. gtmod accepts an api-dir parameter / GT_API_DIR env) | proposal to owner; doctor's gt_repo + pinned_assets checks surface it loudly meanwhile | v1 foundation (A); check/build env independence |
 
 Resolved during grilling (kept here so they are not re-asked): Cloudflare >100 MB limit (proved,
 note 02); car-id allocation (Workshop assigns blocks, round 2); takedown rule (takedown first,
