@@ -72,3 +72,22 @@ fn studio_error(message: String) -> (String, i32) {
         crate::EXIT_FAILED,
     )
 }
+
+/// The open project as assistants and the window read it (MCP `project_info`, window Data panel).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ProjectInfo {
+    pub path: String,
+    pub mod_toml: Option<String>,
+    pub studio_toml: Option<String>,
+    pub cars: Vec<crate::car::CarInfo>,
+}
+
+pub fn info(project: &Path) -> Result<ProjectInfo, Diagnostic> {
+    let read = |name: &str| std::fs::read_to_string(project.join(name)).ok();
+    Ok(ProjectInfo {
+        path: project.to_string_lossy().to_string(),
+        mod_toml: read("mod.toml"),
+        studio_toml: read("studio.toml"),
+        cars: crate::car::list_cars(project)?,
+    })
+}

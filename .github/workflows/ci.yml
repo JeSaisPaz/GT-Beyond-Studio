@@ -6,4 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --workspace
+      # studio-window is excluded: its build needs libwebkit2gtk-4.1-dev and `npm ci` in
+      # apps/studio-window/ui (Tauri Linux system deps + the tsc frontend build). A window job
+      # is added when CI installs those (see docs/obsidian/11).
+      - run: cargo test --workspace --exclude studio-window

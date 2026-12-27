@@ -111,6 +111,16 @@ quoted where it matters.
 - **`test`/`publish` in M0**: honest stubs — exit 2 with a JSON diagnostic naming the milestone that
   implements them (M1 game-control wiring, M4 publish). No fake success.
 
+## Main's calls added 2026-12-27 (M1 gap closing, owner approved "close gaps + build M1")
+
+- **M1 frontend stack**: vanilla TS + HTML/CSS, `tsc` alone, no bundler — follows the launcher.
+- **M1 MCP SDK**: rmcp 3.x (official, Apache-2.0; Library log). Lean features, no chrono.
+- **M1 IPC shape**: Tauri commands are thin wrappers over studio-core returning CLI JSON strings.
+- **M1 completion source**: the API manifest (machine-readable); full editor completion is a task.
+- **M1 compiler runtime pinning**: still open ([[21 - Open Questions]] #15); env contract today.
+- **MCP server scope**: stdio server bound to `--project` at startup; no per-call project override
+  (smaller surface, matches "the project it shows"). Token variant comes with the window task.
+
 ## Overrides of earlier project decisions (summary)
 
 | Earlier decision | Source | Override | Round |

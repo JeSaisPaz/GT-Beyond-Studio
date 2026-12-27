@@ -15,12 +15,12 @@
 - [x] `test`/`publish` honest stubs (exit 2, JSON diagnostic) until their milestones
 - [x] CI workflow file (`.github/workflows/ci.yml`: `cargo test --workspace` on push/PR)
 
-## M1 — Window and MCP
-- [ ] Tauri window (pin `=2.13.1` as the launcher), six workspaces shell
-- [ ] Window calls the same `studio-core` ops as the CLI
-- [ ] `gtstudio mcp`: MCP server over stdio, local only, token; rights as owner decided (full, publishing included)
-- [ ] `render` / `screenshot` look-tools for assistants
-- [ ] Editor completion over the GTTS compiler (no LSP exists — Main's call)
+## M1 — Window and MCP (MCP server done 2026-12-27; window scaffolded, build blocked on libwebkit2gtk-4.1)
+- [ ] Tauri window (pin `=2.13.1` as the launcher), six workspaces shell — scaffolded; `cargo build -p studio-window` awaits the owner's webkit install
+- [ ] Window calls the same `studio-core` ops as the CLI — commands written; runtime verification awaits the window build
+- [x] `gtstudio mcp`: MCP server over stdio, scoped to the project; rights as owner decided (full, publishing included) — verified end-to-end (tests/mcp.rs)
+- [ ] `render` / `screenshot` look-tools for assistants — stubs in place, real implementations M2 / game-control wiring
+- [ ] Editor completion over the GTTS compiler (no LSP exists — Main's call; source = API manifest)
 - [ ] Pin the Studio's own GTTS declarations + define the compiler runtime (resolves M0 shortcut)
 
 ## M2 — Cars and Pictures

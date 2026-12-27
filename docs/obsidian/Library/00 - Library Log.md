@@ -29,3 +29,13 @@ allowed ones used so far.
 - Source: the owner's own GitHub repositories (JeSaisPaz), cloned locally for verification.
 - AI-use policy: own project, public repos MIT-licensed / LicenseRef-MITNC-1.0.
 - Used in: all `[[02 - Ground Truth 0.3.0]]` verified facts.
+
+### 2026-12-27 — rmcp (Rust MCP SDK)
+- Question: which SDK for `gtstudio mcp` (design §5)?
+- Source: crates.io `rmcp` 3.17.0, repository github.com/modelcontextprotocol/rust-sdk (official Rust
+  SDK for MCP, spec 2026-07-28); crate LICENSE Apache-2.0 (crates.io metadata + crate file).
+- AI-use policy: Apache-2.0, no AI-restriction found in crate metadata/README.
+- Answer: use rmcp with lean features (`default-features = false`, `base64`, `macros`, `server`,
+  `transport-io`, `schemars`; no chrono per RUSTSEC-2026-0543). Hand-rolled JSON-RPC rejected:
+  real assistants connect and protocol compliance matters.
+- Used in: `apps/gtstudio/src/mcp.rs` (M1 MCP server, verified end-to-end).

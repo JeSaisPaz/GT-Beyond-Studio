@@ -1,0 +1,10 @@
+{
+  "name": "gt-studio-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GT Beyond Studio window screen (compiled by tsc alone, no bundler, as the launcher)",
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

@@ -151,6 +151,75 @@ pub fn set_car_data(project: &Path, id: u32, field: CarField, value: f64) -> Res
     Ok(OpSuccess { op: "set_car_data".to_string(), files: vec![rel_path] })
 }
 
+/// One car of a project, as assistants and the window read it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CarInfo {
+    pub id: u32,
+    pub name: String,
+    pub brand: String,
+    pub price: f64,
+    pub power: f64,
+    pub weight: f64,
+    pub defaulted: Vec<String>,
+}
+
+/// List the cars of a project (`cars/*/car.toml`). A malformed file is a diagnostic, never a
+/// silent skip (trust boundary).
+pub fn list_cars(project: &Path) -> Result<Vec<CarInfo>, Diagnostic> {
+    let dir = project.join("cars");
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(internal(e)),
+    };
+    let mut cars = Vec::new();
+    for entry in entries {
+        let dir = entry.map_err(internal)?.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let path = dir.join("car.toml");
+        if !path.is_file() {
+            continue;
+        }
+        let id = dir
+            .file_name()
+            .and_then(|f| f.to_str())
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+        let rel_path = rel(project, &path);
+        let text = std::fs::read_to_string(&path).map_err(internal)?;
+        let doc = text.parse::<DocumentMut>().map_err(|e| {
+            Diagnostic::simple(E_CAR, format!("cannot parse car.toml: {e}")).with_file(rel_path, None, None)
+        })?;
+        let str_at = |section: &str, key: &str| {
+            doc[section][key].as_value().and_then(|v| v.as_str()).unwrap_or("").to_string()
+        };
+        let num_at = |key: &str| {
+            doc["data"][key]
+                .as_value()
+                .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
+                .unwrap_or(0.0)
+        };
+        let defaulted = doc["data"]["defaulted"]
+            .as_value()
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        cars.push(CarInfo {
+            id,
+            name: str_at("car", "name"),
+            brand: str_at("car", "brand"),
+            price: num_at("price"),
+            power: num_at("power"),
+            weight: num_at("weight"),
+            defaulted,
+        });
+    }
+    cars.sort_by_key(|c| c.id);
+    Ok(cars)
+}
+
 /// Restore a `[data]` value from a journal reverse patch (used by `undo`).
 pub fn restore_value(
     project: &Path,

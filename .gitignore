@@ -2,4 +2,5 @@
 **/build/
 .studio/
 node_modules/
+ui/dist/
 *.log

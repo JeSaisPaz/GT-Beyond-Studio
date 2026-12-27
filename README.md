@@ -25,13 +25,27 @@ release tag. Nothing is copied.
 
 ## Build and test
 ```
-cargo test           # workspace tests
+cargo test           # workspace tests (CI excludes studio-window: needs libwebkit2gtk-4.1-dev + npm ci in its ui/)
 cargo run -p gtstudio -- new /tmp/my-mod --id my-mod --name "My Mod"
 cargo run -p gtstudio -- op '{"op":"add_car","id":838,"name":"My Car","brand":"My Brand"}' --project /tmp/my-mod
 cargo run -p gtstudio -- check --project /tmp/my-mod
 ```
 `check`/`build` delegate to `gtmod` (pinned `v0.3.0`); the GTTS compiler needs node with the
 `typescript` package on PATH (see `docs/obsidian/02 - Ground Truth 0.3.0.md`).
+
+## MCP server (assistants are users of equal rank)
+```
+gtstudio mcp --project /path/to/my-mod     # MCP over stdio, scoped to the project
+```
+Tools: `op`, `undo`, `check`, `build`, `project_info`, `render`/`screenshot` (stubs until M2 /
+game-control wiring). Rights as the owner decided: full, publishing included; the only limit is
+outside (owner approval at the Workshop). See `docs/obsidian/01 - Decisions.md` round 2.
+
+## Window
+```
+cd apps/studio-window/ui && npm ci && cd ..
+cargo run -p studio-window                  # Linux: needs libwebkit2gtk-4.1-dev etc.
+```
 
 ## Licence
 The launcher's licence: `LicenseRef-MITNC-1.0`.

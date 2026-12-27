@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "The Studio window: its own commands need no permission; it listens for core events.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

@@ -34,8 +34,9 @@ fn no_command_prints_usage_and_exits_2() {
 }
 
 #[test]
-fn test_publish_mcp_are_honest_stubs() {
-    for cmd in ["test", "publish", "mcp"] {
+fn test_and_publish_are_honest_stubs() {
+    // mcp is a real server now (tests/mcp.rs); test and publish wait for their milestones.
+    for cmd in ["test", "publish"] {
         let (out, code) = gtstudio(&[cmd]);
         assert_eq!(code, 2, "{cmd} must exit 2 until its milestone");
         let v: serde_json::Value = serde_json::from_str(&out).expect("stdout is JSON");
