@@ -7,6 +7,10 @@ version holds whatever the game can actually read at release time; each area unl
 game-side ground lands. "Ground" columns are verified facts from [[02 - Ground Truth 0.3.0]] unless
 marked [open]/[inference]. Game-side items belong to GT Beyond (design §9), not to this repo.
 
+**Game-side prerequisites are tracked in GT-Beyond issue #2**
+(https://github.com/JeSaisPaz/GT-Beyond/issues/2, filed 2026-12-27, label `enhancement`) —
+priorities P0–P4, including the owner-approved `gtts-vm` breakpoint API (P0, in GT-PSP-Decomp).
+
 | Area (design §3) | Studio side ground at 0.3.0 | Game side at 0.3.0 | Still missing | Unlocks when | Milestone |
 |---|---|---|---|---|---|
 | Scripts | `gtmod` check/build, GTTS compiler, manifest api 1.2.0 | GTTS VM runs mods | editor completion (no LSP exists) | M0 spine + M1 editor | M0/M1 |
