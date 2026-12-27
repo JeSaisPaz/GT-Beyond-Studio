@@ -24,6 +24,11 @@ Marks: **[owner]** decided by the owner. **[Main]** decided by Main where the ow
 - [[30 - Operations]] — the `Op` spine specification (M0 core)
 - [[40 - Workflow]] — subagent-driven development: branches/worktrees, dispatch, review gates, ledger (adopted 2026-12-27)
 
+## Plans (docs/plans/)
+- `2026-12-26-studio.md` — the agreed design · `2026-12-26-studio-checklist.md` — milestone checklist
+- `2026-12-27-m1-completion.md` — SDD execution plan (doctor, declaration pinning; branch dev/m1)
+- `2026-12-27-v1-release.md` — **v1 release plan: scope, per-item checklists, execution queue, release gate**
+
 ## Library
 - [[Library/00 - Library Log]] — outside-source protocol and answers (AI-use policy check per source)
 
