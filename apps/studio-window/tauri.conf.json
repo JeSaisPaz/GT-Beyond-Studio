@@ -13,20 +13,34 @@
         "title": "GT Beyond Studio",
         "width": 1440,
         "height": 900,
-        "minWidth": 960,
+        "minWidth": 1000,
         "minHeight": 600,
         "center": true,
-        "backgroundColor": "#0c0c0c"
+        "backgroundColor": "#17191b"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost blob: data:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIyNTdEOEIzRUQ3MEU4NUUKUldSZTZIRHRzOWhYc3NTdm0vTFRXbXFsSEpXOVJqaDYzSTFOcG55ZnJBRXNvc2JXcmhqN1NuaUkK",
+      "endpoints": ["https://raw.githubusercontent.com/JeSaisPaz/GT-Beyond-Studio/main/latest.json"],
+      "requireSignedVersion": true
     }
   },
   "bundle": {
     "active": false,
-    "targets": ["nsis", "appimage"],
+    "targets": [
+      "nsis",
+      "appimage"
+    ],
     "publisher": "JeSaisPaz",
-    "icon": ["icons/icon.png", "icons/icon.ico"]
+    "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" } },
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
   }
 }

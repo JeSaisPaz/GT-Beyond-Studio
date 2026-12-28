@@ -19,14 +19,14 @@ built on it.**
 | 11 | Sounds from a mod package | missing game feature | GT Beyond (§9) | game-side task + tests | M3 Sounds v1 inclusion |
 | 12 | `gt.car.v1` renderer | missing game feature | GT Beyond (§9) | game-side task + tests | M2 "drive" |
 | 13 | Cars above 837 (C8 lift), brands/dealers, hidden cars, modern lighting | missing game features | GT Beyond (§9) | plan tasks C8/C6 + new | M2/M4 car features |
-| 14 | Control extensions: reload mod, screenshot, picture-under-mouse | partial (`--control` exists) | GT Beyond (§9) + M1 wiring | control protocol extension | M1 Test workspace, M2 click-to-find |
-| 15 | GTTS compiler runtime for the Studio product | **resolved round 6**: require node now + `gtstudio doctor`; bundle node+typescript into the installer at M4 release | Main | doctor command in M1; bundling task in M4 | M1/M4 |
+| 14 | Control extensions: reload mod, screenshot, picture-under-mouse | wired in the Studio (`game.rs`); the game's side is GT Beyond's lane testconn | GT Beyond | live test of `reload_game`, `screenshot`, `picture_at` | Test area |
+| 15 | GTTS compiler runtime for the Studio product | **solved**: an installed Studio brings it in `kit/` (`crates/studio-core/src/kit.rs`): declarations, compiler, TypeScript, language server, Node | - | `doctor` says what is missing | - |
 | 16 | Editor completion | missing (no LSP) | Main (Studio) | build over GTTS compiler; source = API manifest (M1b T1) | M1b Script workspace |
 | 17 | C20 scan rewrite scope under the owner's new Workshop rule | **resolved round 6**: allow everything — asset formats, asset hashes AND the 71 game scripts; Main's narrower recommendation (scripts protected) recorded in decisions round 6 | owner re-approves at M4 security review | M4 rewrite + review | M4 publish |
 | 18 | Breakpoint API location | **resolved round 6**: extend `gtts-vm` in GT-PSP-Decomp; owner approved the repo change; Studio re-pins after | Main implements in gtts-vm | M1b T2 | M1b debugger |
 | 19 | Annotation→source mapping API for source-level breakpoints | [open] (round 5) | Main | inspect annotation v2 persisted format (GT-PC-dev note 30) | M1b source-level breakpoints |
 | 20 | Git absent on a user machine (versioning) | [open] (round 5) | Main | loud diagnostic + documented requirement; fallback decision | M1b versioning |
-| 21 | `gtstudio new` still needs GT_REPO_ROOT or a cargo checkout: gtmod's own `new` reads `api/*.d.ts` from its repo_root before the Studio layer runs (found by implementer-t2, Task 2) | [open] (SDD Task 2, 2026-12-27) | owner approves a GT-PSP-Decomp change (e.g. gtmod accepts an api-dir parameter / GT_API_DIR env) | proposal to owner; doctor's gt_repo + pinned_assets checks surface it loudly meanwhile | v1 foundation (A); check/build env independence |
+| 21 | `gtstudio new` needed GT_REPO_ROOT or a cargo checkout | **solved** (28 December 2026): the Studio makes the project itself; check and build find everything in `kit/`, a developer's build in the checkout `gtmod` was built from | - | tests of studio-app | - |
 
 Resolved during grilling (kept here so they are not re-asked): Cloudflare >100 MB limit (proved,
 note 02); car-id allocation (Workshop assigns blocks, round 2); takedown rule (takedown first,

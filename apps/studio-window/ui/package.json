@@ -3,8 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "GT Beyond Studio window screen (compiled by tsc alone, no bundler, as the launcher)",
+  "description": "The window of GT Beyond Studio (compiled by tsc alone, no bundler, as the launcher)",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.mjs"
+  },
   "devDependencies": {
-    "typescript": "6.0.3"
+    "@types/three": "0.188.0",
+    "three": "0.188.0",
+    "typescript": "6.0.3",
+    "@codemirror/autocomplete": "^6.0.0",
+    "@codemirror/commands": "^6.0.0",
+    "@codemirror/lang-javascript": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/lint": "^6.0.0",
+    "@codemirror/search": "^6.0.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@lezer/highlight": "^1.0.0"
   }
 }

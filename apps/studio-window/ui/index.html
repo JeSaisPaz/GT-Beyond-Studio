@@ -1,75 +1,12 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GT Beyond Studio</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/", "@marijn/find-cluster-break": "/vendor/@marijn/find-cluster-break/src/index.js", "@codemirror/state": "/vendor/@codemirror/state/dist/index.js", "@codemirror/view": "/vendor/@codemirror/view/dist/index.js", "@codemirror/language": "/vendor/@codemirror/language/dist/index.js", "@codemirror/commands": "/vendor/@codemirror/commands/dist/index.js", "@codemirror/search": "/vendor/@codemirror/search/dist/index.js", "@codemirror/autocomplete": "/vendor/@codemirror/autocomplete/dist/index.js", "@codemirror/lint": "/vendor/@codemirror/lint/dist/index.js", "@codemirror/lang-javascript": "/vendor/@codemirror/lang-javascript/dist/index.js", "@codemirror/streamparser": "/vendor/@codemirror/streamparser/dist/index.js", "@lezer/highlight": "/vendor/@lezer/highlight/dist/index.js", "@lezer/common": "/vendor/@lezer/common/dist/index.js", "@lezer/lr": "/vendor/@lezer/lr/dist/index.js", "@lezer/javascript": "/vendor/@lezer/javascript/dist/index.js", "style-mod": "/vendor/style-mod/src/style-mod.js", "crelt": "/vendor/crelt/index.js", "w3c-keyname": "/vendor/w3c-keyname/index.js"}}</script>
+  <script type="module" src="/main.js"></script>
 </head>
-<body>
-  <!-- Design 7: tool bar per task on top, project tree left, big view centre,
-       properties right, history at the bottom. GT PSP ~2010 dark metal. -->
-  <header id="toolbar">
-    <span class="brand">GT Beyond Studio</span>
-    <nav id="workspaces">
-      <button data-ws="car">Car</button>
-      <button data-ws="pictures">Pictures</button>
-      <button data-ws="menu">Menu</button>
-      <button data-ws="data" class="active">Data</button>
-      <button data-ws="script">Script</button>
-      <button data-ws="test">Test</button>
-    </nav>
-    <span class="spacer"></span>
-    <input id="project-path" type="text" placeholder="/path/to/my-mod" spellcheck="false" />
-    <button id="open-project">Open</button>
-  </header>
-
-  <main id="layout">
-    <aside id="tree">
-      <h2>Project</h2>
-      <div id="tree-body"><p class="dim">No project open.</p></div>
-      <h2>New project</h2>
-      <div class="new-project">
-        <input id="new-dir" type="text" placeholder="/path/to/new-mod" spellcheck="false" />
-        <input id="new-id" type="text" placeholder="mod id" spellcheck="false" />
-        <button id="new-project">Create</button>
-      </div>
-    </aside>
-
-    <section id="view">
-      <div class="workspace" data-ws="car"><p class="dim">Car workspace — import, repair, fit, paint (M2).</p></div>
-      <div class="workspace" data-ws="pictures"><p class="dim">Pictures workspace — replace paint, track, menu and logo pictures (M2).</p></div>
-      <div class="workspace" data-ws="menu"><p class="dim">Menu workspace — place the game's building blocks (M3).</p></div>
-      <div class="workspace active" data-ws="data">
-        <h2>Car data</h2>
-        <table id="cars">
-          <thead><tr><th>Id</th><th>Name</th><th>Brand</th><th>Price</th><th>Power</th><th>Weight</th><th>Defaults</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table>
-        <p class="dim">Edits go through the same operations as the CLI and MCP server (design 4).</p>
-      </div>
-      <div class="workspace" data-ws="script">
-        <h2>scripts/main.ts</h2>
-        <textarea id="script-editor" spellcheck="false"></textarea>
-        <div class="row">
-          <button id="script-check">Check</button>
-          <button id="script-build">Build</button>
-        </div>
-        <pre id="script-output" class="dim"></pre>
-      </div>
-      <div class="workspace" data-ws="test"><p class="dim">Test workspace — one button starts the game with the mod (game-control wiring).</p></div>
-    </section>
-
-    <aside id="properties">
-      <h2>Properties</h2>
-      <div id="properties-body"><p class="dim">Select a car in the Data workspace.</p></div>
-    </aside>
-  </main>
-
-  <footer id="history">
-    <h2>History</h2>
-    <ul id="history-list"></ul>
-  </footer>
-
-  <script type="module" src="main.js"></script>
-</body>
+<body></body>
 </html>

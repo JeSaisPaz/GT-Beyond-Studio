@@ -1,0 +1,23 @@
+[package]
+name = "studio-car"
+description = "GT Beyond Studio car proposals, checks, gt.car.v1 builds and data scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bcdec_rs = "0.2"
+gtcar.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+studio-core = { path = "../studio-core" }
+studio-data = { path = "../studio-data" }
+studio-mesh = { path = "../studio-mesh" }
+toml_edit = { version = "0.25", features = ["serde"] }
+
+[dev-dependencies]
+gtmod.workspace = true
+studio-render = { path = "../studio-render" }
+studio-paint = { path = "../studio-paint" }

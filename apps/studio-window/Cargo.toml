@@ -1,6 +1,6 @@
 [package]
 name = "studio-window"
-description = "GT Beyond Studio window: Tauri shell over studio-core (design 4, 7)"
+description = "GT Beyond Studio: the window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,10 +11,19 @@ name = "gt-studio"
 path = "src/main.rs"
 
 [dependencies]
+studio-app = { path = "../../crates/studio-app" }
 studio-core = { path = "../../crates/studio-core" }
-gtmod = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.3.0" }
+studio-import = { path = "../../crates/studio-import" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "=2.13.1", features = [] }
+# The system's own dialogs for files and folders; xdg-portal needs no GTK dialog of its own.
+rfd = "0.18"
+# custom-protocol embeds the page and keeps the build's own folder out of the release binary.
+tauri = { version = "=2.13.1", features = ["custom-protocol"] }
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls"] }
 
 [build-dependencies]
 tauri-build = { version = "=2.8.1", features = [] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Registry"] }

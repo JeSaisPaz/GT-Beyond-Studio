@@ -1,178 +1,154 @@
-//! `gtstudio` — GT Beyond Studio command line (design §5).
-//! `gtstudio <command> [--project DIR] [--json]`: every operation, plus `new`, `check`, `build`,
-//! `test`, `publish`. JSON on stdout, exit 0 / 1 / 2 as `gtmod`.
+//! `gtstudio`: every command of the Studio for people and scripts, and `gtstudio mcp` for AI assistants.
+//! The answer is one JSON object on stdout; exit code 0 ok, 1 the command found a problem, 2 wrong use.
 
 mod mcp;
 
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::exit;
+use std::time::Duration;
 
-use gtmod::json::E_USAGE;
-use studio_core::op;
-use studio_core::project;
-use studio_core::{to_json, Diagnostic, Response, E_NOT_IMPLEMENTED, EXIT_USAGE};
+use serde_json::{json, Map, Value};
+use studio_app::{Command, Studio};
+use studio_core::{Problem, E_USAGE};
 
-const USAGE: &str = "usage: gtstudio <command> [--project DIR] [--json]\n\
-commands:\n\
-\x20 new <dir> --id <id> [--name <name>] [--author <author>]   scaffold a project (design 4.1)\n\
-\x20 check [--project DIR]                                     check the mod (delegates to gtmod)\n\
-\x20 build [--project DIR]                                     build the mod (delegates to gtmod)\n\
-\x20 test [--project DIR]                                      run the mod in the game (game-control wiring)\n\
-\x20 publish [--project DIR]                                   send the mod to the Workshop (M4)\n\
-\x20 op '<json>' [--project DIR]                               apply one operation\n\
-\x20 undo [--project DIR]                                      undo the last operation\n\
-\x20 mcp [--project DIR]                                       MCP server over stdio, scoped to the project\n";
-
-#[tokio::main]
-async fn main() {
+fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // The MCP server owns stdio: nothing may be printed to stdout on this path.
-    if let Some(project) = mcp_requested(&args) {
-        let code = match mcp::serve(&project).await {
-            Ok(()) => 0,
-            Err(e) => {
-                eprintln!("gtstudio mcp: {e}");
-                2
-            }
-        };
-        std::process::exit(code);
+    if let Some(code) = studio_app::start(&args) {
+        exit(code);
     }
-    let (out, code) = run(&args);
-    print!("{out}");
-    std::process::exit(code);
+    let (reply, code) = run(Studio::new(None), args);
+    if let Some(reply) = reply {
+        // The other side may have hung up.
+        let _ = writeln!(std::io::stdout(), "{reply}");
+    }
+    exit(code)
 }
 
-/// If the command is `mcp`, return the project directory (--project, default ".").
-fn mcp_requested(args: &[String]) -> Option<PathBuf> {
+fn run(studio: Studio, mut args: Vec<String>) -> (Option<Value>, i32) {
     let mut project = PathBuf::from(".");
-    let mut command: Option<&str> = None;
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--project" => {
-                if i + 1 < args.len() {
-                    project = PathBuf::from(&args[i + 1]);
-                }
-                i += 2;
-            }
-            "--json" => i += 1,
-            other => {
-                if command.is_none() {
-                    command = Some(other);
-                }
-                i += 1;
-            }
+    if let Some(at) = args.iter().position(|a| a == "--project") {
+        if at + 1 == args.len() {
+            return wrong("--project needs a folder.");
         }
+        project = args.remove(at + 1).into();
+        args.remove(at);
     }
-    (command == Some("mcp")).then_some(project)
-}
+    // Commands that need no project work without one; the others say that none is open.
+    let opened = studio.use_project(&project);
 
-fn run(args: &[String]) -> (String, i32) {
-    // Global options, anywhere on the line: --project <dir> (default "."), --json (accepted;
-    // output is always JSON, as gtmod).
-    let mut project_dir = ".".to_string();
-    let mut rest: Vec<String> = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--project" => {
-                if i + 1 >= args.len() {
-                    return usage_error("--project requires a directory");
-                }
-                project_dir = args[i + 1].clone();
-                i += 2;
-            }
-            "--json" => i += 1,
-            other => {
-                rest.push(other.to_string());
-                i += 1;
-            }
-        }
-    }
-
-    let Some(command) = rest.first().map(String::as_str) else {
-        return (USAGE.to_string(), EXIT_USAGE);
+    let mut args = args.into_iter();
+    let Some(name) = args.next().map(|name| name.replace('-', "_")) else {
+        eprint!("{}", help(&studio, None));
+        return (None, 2);
     };
-    let project = Path::new(&project_dir);
-    match command {
-        "new" => run_new(&rest[1..]),
-        "check" | "build" => {
-            // Delegation to the shared code (design 4): gtmod takes the mod directory positionally.
-            gtmod::execute(&[command.to_string(), project_dir.clone()])
+    match name.as_str() {
+        "help" | "__help" => {
+            print!("{}", help(&studio, args.next().as_deref()));
+            return (None, 0);
         }
-        "test" => not_implemented("test", "game-control wiring (docs/obsidian/11 - Plan M1 - Window and MCP.md)"),
-        "publish" => not_implemented("publish", "publish is M4 (docs/obsidian/14 - Plan M4 - Publish and Release.md)"),
-        "op" => {
-            let Some(json) = rest.get(1) else {
-                return usage_error("usage: gtstudio op '<json>' [--project DIR]");
-            };
-            op::run_op(project, json, "op")
+        "mcp" => {
+            let done = mcp::serve(studio);
+            return (None, done.map_or_else(|e| { eprintln!("gtstudio mcp: {e}"); 2 }, |()| 0));
         }
-        "undo" => op::run_op(project, "{\"op\":\"undo\"}", "undo"),
-        "help" | "-h" | "--help" => (USAGE.to_string(), studio_core::EXIT_OK),
-        other => usage_error(&format!("unknown command: {other}")),
+        _ => {}
     }
-}
-
-fn run_new(args: &[String]) -> (String, i32) {
-    let mut dir: Option<String> = None;
-    let mut id: Option<String> = None;
-    let mut name: Option<String> = None;
-    let mut author: Option<String> = None;
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--id" => {
-                id = args.get(i + 1).cloned();
-                i += 2;
-            }
-            "--name" => {
-                name = args.get(i + 1).cloned();
-                i += 2;
-            }
-            "--author" => {
-                author = args.get(i + 1).cloned();
-                i += 2;
-            }
-            option if option.starts_with('-') => return usage_error(&format!("unknown option: {option}")),
-            d => {
-                if dir.is_some() {
-                    return usage_error("usage: gtstudio new <dir> --id <id> [--name <name>] [--author <author>]");
-                }
-                dir = Some(d.to_string());
-                i += 1;
-            }
-        }
-    }
-    let (Some(dir), Some(id)) = (dir, id) else {
-        return usage_error("usage: gtstudio new <dir> --id <id> [--name <name>] [--author <author>]");
+    let Some(command) = studio.commands().find(|c| c.name == name) else {
+        return wrong(&format!("There is no command \"{name}\". `gtstudio help` lists them all."));
     };
-    project::new(&dir, &id, name.as_deref(), author.as_deref())
+    let fields = match fields(command, args.collect()) {
+        Ok(fields) => fields,
+        Err(text) => return wrong(&text),
+    };
+    let mut reply = studio.reply(&name, fields);
+    if reply["problems"][0]["code"] == "E_NO_PROJECT" {
+        if let Err(problem) = opened {
+            reply["problems"] = json!([problem]);
+        }
+    }
+    // A picture is for the assistant's connection; here it is a file.
+    if let Some(value) = reply["value"].as_object_mut() {
+        value.remove("data");
+    }
+    if name == "start_game" && reply["ok"] == true {
+        let status = follow(&studio);
+        if status != 0 {
+            let text = format!("The game ended with an error ({status}).");
+            reply = json!({ "ok": false, "command": name, "problems": [Problem::new("E_GAME_ENDED", text)] });
+        }
+    }
+    let code = match (&reply["ok"], reply["problems"][0]["code"].as_str()) {
+        (Value::Bool(true), _) => 0,
+        (_, Some(E_USAGE)) => 2,
+        _ => 1,
+    };
+    (Some(reply), code)
 }
 
-fn usage_error(message: &str) -> (String, i32) {
-    (
-        to_json(&Response {
-            ok: false,
-            command: "gtstudio".to_string(),
-            op: None,
-            files: Vec::new(),
-            diagnostics: vec![Diagnostic::simple(E_USAGE, message)],
-        }),
-        EXIT_USAGE,
-    )
+/// The game ends with this program, so the command stays until the player closes it; its log goes to stderr.
+fn follow(studio: &Studio) -> Value {
+    let mut from = json!(0);
+    loop {
+        let Ok(state) = studio.call("game_state", json!({ "from": from })) else { return Value::Null };
+        for line in state["lines"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            eprintln!("{line}");
+        }
+        if state["running"] != true {
+            return state["status"].clone();
+        }
+        from = state["next"].clone();
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
-/// Honest stub: exit 2 with a JSON diagnostic naming the milestone that implements the command.
-/// No fake success (Main's call, docs/obsidian/01 - Decisions.md).
-fn not_implemented(command: &str, message: &str) -> (String, i32) {
-    (
-        to_json(&Response {
-            ok: false,
-            command: command.to_string(),
-            op: None,
-            files: Vec::new(),
-            diagnostics: vec![Diagnostic::simple(E_NOT_IMPLEMENTED, message)],
-        }),
-        EXIT_USAGE,
-    )
+/// `--name value` for each field, or all of them as one JSON object.
+fn fields(command: &Command, args: Vec<String>) -> Result<Value, String> {
+    if let [one] = &args[..] {
+        if one.starts_with('{') {
+            return serde_json::from_str(one).map_err(|e| format!("The fields are not JSON: {e}"));
+        }
+    }
+    let known = command.fields.get("properties").and_then(Value::as_object);
+    let mut fields = Map::new();
+    let mut args = args.into_iter();
+    while let Some(name) = args.next() {
+        let Some(name) = name.strip_prefix("--").map(|n| n.replace('-', "_")) else {
+            return Err(format!("\"{name}\" is no field; write --name value. `gtstudio help {}` lists them.", command.name));
+        };
+        let value = args.next().ok_or_else(|| format!("--{name} needs a value."))?;
+        // Text stays as it is; everything else is JSON.
+        let is_text = known.and_then(|k| k.get(&name)).is_some_and(|field| {
+            field["type"] == "string" || field["type"].as_array().is_some_and(|types| types.iter().any(|t| t == "string"))
+        });
+        let value = if is_text { Value::String(value) } else { serde_json::from_str(&value).unwrap_or(Value::String(value)) };
+        fields.insert(name, value);
+    }
+    Ok(Value::Object(fields))
+}
+
+fn wrong(text: &str) -> (Option<Value>, i32) {
+    (Some(json!({ "ok": false, "command": "gtstudio", "problems": [Problem::new(E_USAGE, text)] })), 2)
+}
+
+fn help(studio: &Studio, only: Option<&str>) -> String {
+    let mut text = String::from(
+        "gtstudio [--project FOLDER] <command> [--field value ...]   (or the fields as one JSON object)\n\
+         gtstudio [--project FOLDER] mcp                             connection for AI assistants, over stdio\n",
+    );
+    let mut area = "";
+    for command in studio.commands().filter(|c| only.is_none_or(|name| c.name == name.replace('-', "_"))) {
+        if command.area != area {
+            area = command.area;
+            text += &format!("\n{area}\n");
+        }
+        text += &format!("  {:<18} {}\n", command.name, command.about);
+        let required = command.fields.get("required").and_then(Value::as_array);
+        for (name, field) in command.fields.get("properties").and_then(Value::as_object).into_iter().flatten() {
+            let needed = required.is_some_and(|r| r.iter().any(|n| n == name));
+            let about = field["description"].as_str().unwrap_or_default().replace('\n', " ");
+            text += format!("  {:<18}   --{name}{} {about}", "", if needed { "" } else { " (optional)" }).trim_end();
+            text += "\n";
+        }
+    }
+    text
 }

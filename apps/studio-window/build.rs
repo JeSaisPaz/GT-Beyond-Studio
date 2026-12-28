@@ -1,35 +1,14 @@
-//! Compiles the screen (`ui/`, TypeScript through `tsc` alone, as the launcher) into `ui/dist`,
-//! which the window embeds, then runs Tauri's own build step.
-//! Run `npm ci` in `apps/studio-window/ui` first; Linux needs libwebkit2gtk-4.1-dev.
+//! Makes the page (`ui/`) that the window carries, then runs Tauri's own step. `npm ci` in `ui/` first.
 
-use std::fs;
-use std::io;
-use std::path::Path;
 use std::process::Command;
 
 fn main() {
-    for input in ["ui/src", "ui/tsconfig.json", "ui/index.html", "ui/style.css"] {
+    for input in ["ui/src", "ui/fonts", "ui/icons", "ui/tools", "ui/index.html", "ui/tsconfig.json", "ui/package-lock.json"] {
         println!("cargo::rerun-if-changed={input}");
     }
-    build_ui().unwrap_or_else(|error| panic!("building apps/studio-window/ui: {error}"));
+    let done = Command::new("node").arg("ui/tools/build.mjs").status();
+    if !done.as_ref().is_ok_and(|status| status.success()) {
+        panic!("the page of the window was not made ({done:?}); run `npm ci` in apps/studio-window/ui");
+    }
     tauri_build::build();
-}
-
-fn build_ui() -> io::Result<()> {
-    let tsc = Path::new("ui/node_modules/typescript/bin/tsc");
-    if !tsc.is_file() {
-        return Err(io::Error::other("no TypeScript compiler; run `npm ci` in apps/studio-window/ui"));
-    }
-    let dist = Path::new("ui/dist");
-    if dist.exists() {
-        fs::remove_dir_all(dist)?;
-    }
-    let status = Command::new("node").arg(tsc).args(["-p", "ui/tsconfig.json"]).status()?;
-    if !status.success() {
-        return Err(io::Error::other(format!("tsc failed ({status})")));
-    }
-    for file in ["index.html", "style.css"] {
-        fs::copy(Path::new("ui").join(file), dist.join(file))?;
-    }
-    Ok(())
 }

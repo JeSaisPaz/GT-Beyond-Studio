@@ -35,7 +35,7 @@ branches · publishes · a plan so broken every path is a guess.
 - Only one named agent config exists (`explore`, read-only); implementers and reviewers are
   generic children with written instructions.
 - The skill's scripts live at
-  `/home/louis/.vibe/plugins/superpowers/skills/subagent-driven-development/scripts/`
+  `~/.vibe/plugins/superpowers/skills/subagent-driven-development/scripts/`
   (`sdd-workspace`, `task-brief`, `review-package`) and are run by absolute path with `-C <worktree>`.
 
 ## Current plan

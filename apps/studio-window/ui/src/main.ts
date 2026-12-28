@@ -1,192 +1,251 @@
-/**
- * GT Beyond Studio window screen (M1 shell). Vanilla TS, tsc alone, no bundler (as the launcher).
- * Every mutation invokes the same studio-core operations as the CLI and the MCP server (design 4).
- */
+// The window: tabs of the areas, their tools, project tree, view, properties, history. What an area shows is its own.
 
-interface TauriCore {
-  invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-}
-declare global {
-  interface Window {
-    __TAURI__?: { core: TauriCore };
-  }
-}
+import type { App, Area, OpenArea, Project, Selection } from "./app.js";
+import { areas } from "./areas/index.js";
+import { bytes, call, choose, native, onDrop, onNative, type Problem, type Reply } from "./bridge.js";
+import { fill, h, icon } from "./dom.js";
+import { problemText, setLanguage, systemLanguage, t, type Lang } from "./i18n.js";
+import { settingsDialog, type Settings } from "./shell/settings.js";
+import { startPage } from "./shell/start.js";
+import { historyBar } from "./shell/history.js";
+import { mayLeave, unsavedIn } from "./shell/leave.js";
+import { drawTree } from "./shell/tree.js";
+import { lookForUpdate } from "./shell/update.js";
 
-interface CarInfo {
-  id: number;
-  name: string;
-  brand: string;
-  price: number;
-  power: number;
-  weight: number;
-  defaulted: string[];
-}
+/** How often the window looks whether somebody else changed the project: an assistant, Blender, an editor. */
+const LOOK_EVERY = 1500;
 
-interface ProjectInfo {
-  path: string;
-  mod_toml: string | null;
-  studio_toml: string | null;
-  cars: CarInfo[];
-}
+let project: Project | null = null;
+let selection: Selection | null = null;
+let area: Area = areas[0]!;
+const open = new Map<string, { area: OpenArea; view: HTMLElement; properties: HTMLElement }>();
 
-interface StudioResponse {
-  ok: boolean;
-  command: string;
-  op?: string;
-  files?: string[];
-  diagnostics?: { code: string; message: string; file?: string }[];
-}
+const openAreas = (): OpenArea[] => [...open.values()].map((one) => one.area);
+/** Whether the window was told to ask before it closes. */
+let asksFirst = false;
 
-const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
-  const tauri = window.__TAURI__;
-  if (!tauri) return Promise.reject(new Error("not running inside the Tauri window"));
-  return tauri.core.invoke<T>(cmd, args);
+const tabs = h("nav.tabs", { "aria-label": "areas" });
+const title = h("span.project-name");
+const actions = h("div.actions");
+const tools = h("div.tools", { role: "toolbar" });
+const tree = h("aside.tree");
+const views = h("section.views");
+const panels = h("aside.properties");
+const problems = h("div.problems", { role: "alert", hidden: true });
+const status = h("span.status", { role: "status" });
+const history = historyBar({ go: goTo });
+const page = h("div.workbench", {},
+  h("header.top", {}, h("img.logo", { src: "/icons/logo.svg", alt: "GT Beyond" }), h("span.studio", {}, "Studio"), tabs, title, actions),
+  tools,
+  h("main", {}, tree, views, panels),
+  problems,
+  h("footer", {}, history.element, status));
+
+const app: App = {
+  get project() {
+    if (!project) throw new Error("no project is open");
+    return project;
+  },
+  selected: (id) => (selection?.area === id ? selection.id : null),
+  select(id, what) {
+    selection = what === null ? null : { area: id, id: what };
+    if (id !== area.id && what !== null) return show(areas.find((a) => a.id === id)!);
+    update();
+  },
+  async run<T>(name: string, fields: object = {}) {
+    const reply = await call<T>(name, fields);
+    if (!reply.ok) {
+      showProblems(reply.problems);
+      return null;
+    }
+    showProblems((reply.value as { problems?: Problem[] } | null)?.problems ?? []);
+    await reload();
+    return reply.value ?? null;
+  },
+  set: (file, key, value) => app.run("set", { file, key, value }),
+  ask: call,
+  bytes,
+  choose,
+  problems: showProblems,
+  say: (text) => (status.textContent = text),
+  refresh: draw,
 };
 
-let projectPath = "";
-let project: ProjectInfo | null = null;
-let selectedCar: number | null = null;
-
-const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const input = (id: string): HTMLInputElement => $(id) as HTMLInputElement;
-
-function logHistory(entry: string): void {
-  const li = document.createElement("li");
-  li.textContent = `${new Date().toLocaleTimeString()} ${entry}`;
-  $("history-list").prepend(li);
+function showProblems(all: Problem[]): void {
+  problems.hidden = all.length === 0;
+  fill(problems,
+    h("ul", {}, ...all.slice(0, 50).map((p) => h(`li.${p.severity ?? "error"}`, {},
+      icon({ error: "circle-alert", warning: "triangle-alert", good: "check" }[p.severity ?? "error"]),
+      h("span", {}, problemText(p)),
+      p.file ? h("em", {}, p.file + (p.line ? `:${p.line}` : "")) : null))),
+    h("button.plain", { type: "button", title: t("close"), onclick: () => showProblems([]) }, icon("x")));
 }
 
-function showWorkspace(name: string): void {
-  document.querySelectorAll("#workspaces button").forEach((b) => {
-    b.classList.toggle("active", (b as HTMLElement).dataset.ws === name);
-  });
-  document.querySelectorAll(".workspace").forEach((w) => {
-    w.classList.toggle("active", (w as HTMLElement).dataset.ws === name);
-  });
+/** Reads the project again and draws what depends on it. */
+async function reload(): Promise<void> {
+  const reply = await call<Project>("project_info");
+  if (!reply.ok || !reply.value) return showProblems(reply.problems);
+  project = reply.value;
+  update();
+  void history.update();
+  void lookAhead();
 }
 
-async function openProject(path: string): Promise<void> {
-  const info = await invoke<ProjectInfo>("project_info", { project: path });
-  projectPath = path;
-  project = info;
-  input("project-path").value = path;
-  renderTree();
-  renderCars();
-  logHistory(`open ${path}`);
+/** What the tree shows of areas that were not opened yet. */
+async function lookAhead(): Promise<void> {
+  const folder = project?.folder;
+  await Promise.all(areas.map((one) => (open.has(one.id) ? undefined : one.look?.(app))));
+  if (project?.folder === folder) draw();
 }
 
-function renderTree(): void {
-  const body = $("tree-body");
-  body.innerHTML = "";
-  if (!project) {
-    body.innerHTML = '<p class="dim">No project open.</p>';
-    return;
+function update(): void {
+  draw();
+  open.get(area.id)?.area.update();
+}
+
+function draw(): void {
+  const unsaved = unsavedIn(openAreas()).length > 0;
+  if (unsaved !== asksFirst) {
+    asksFirst = unsaved;
+    void native("ask_before_closing", { ask: unsaved }).catch(() => {}); // a browser has no such window
   }
-  const ul = document.createElement("ul");
-  const root = document.createElement("li");
-  root.textContent = project.path.split(/[\\/]/).pop() ?? project.path;
-  ul.appendChild(root);
-  const cars = document.createElement("li");
-  cars.textContent = `cars (${project.cars.length})`;
-  const carList = document.createElement("ul");
-  for (const car of project.cars) {
-    const li = document.createElement("li");
-    li.textContent = `${car.id} ${car.name}`;
-    li.onclick = () => selectCar(car.id);
-    carList.appendChild(li);
-  }
-  cars.appendChild(carList);
-  ul.appendChild(cars);
-  body.appendChild(ul);
-}
-
-function renderCars(): void {
-  const tbody = $("cars").querySelector("tbody")!;
-  tbody.innerHTML = "";
   if (!project) return;
-  for (const car of project.cars) {
-    const tr = document.createElement("tr");
-    tr.dataset.id = String(car.id);
-    if (car.id === selectedCar) tr.classList.add("selected");
-    tr.innerHTML = `
-      <td>${car.id}</td><td>${escapeHtml(car.name)}</td><td>${escapeHtml(car.brand)}</td>
-      <td><input data-field="price" type="number" value="${car.price}"></td>
-      <td><input data-field="power" type="number" value="${car.power}"></td>
-      <td><input data-field="weight" type="number" value="${car.weight}"></td>
-      <td class="dim">${car.defaulted.join(", ") || "—"}</td>
-      <td><button data-apply="${car.id}">Apply</button></td>`;
-    tbody.appendChild(tr);
+  title.textContent = project.manifest?.name ?? project.id;
+  title.title = project.folder;
+  fill(actions,
+    action("undo-2", "undo", "Ctrl+Z", !project.can_undo, () => void app.run("undo")),
+    action("redo-2", "redo", "Ctrl+Y", !project.can_redo, () => void app.run("redo")),
+    action("settings", "settings", "", false, () => void openSettings()),
+    action("x", "closeProject", "", false, () => void closeProject()));
+  fill(tabs, ...areas.map((a) => {
+    const label = t(`${a.id}.title`);
+    return h("button.tab", {
+      type: "button", "aria-current": a === area ? "page" : undefined, "data-area": a.id,
+      title: label, "aria-label": label, onclick: () => show(a),
+    }, icon(a.icon), h("span.tab-label", {}, label));
+  }));
+  fitTabs();
+  fill(tools, ...(open.get(area.id)?.area.tools() ?? []).map((tool) => h(`button.tool${tool.apart ? ".apart" : ""}`, {
+    type: "button", "data-tool": tool.id, "aria-pressed": tool.on === undefined ? undefined : String(tool.on), disabled: tool.disabled, onclick: tool.run,
+  }, icon(tool.icon), h("span", {}, tool.label))));
+  fill(tree, ...drawTree(app, areas, selection, update));
+}
+
+/** Words on every tab as long as the mod's name keeps some room; how much they need depends on the language. */
+function fitTabs(): void {
+  tabs.classList.remove("short");
+  tabs.classList.toggle("short", title.offsetWidth < 100);
+}
+addEventListener("resize", fitTabs);
+void document.fonts.ready.then(fitTabs);
+
+function action(name: string, key: string, keys: string, disabled: boolean, run: () => void): HTMLElement {
+  const label = t(key) + (keys ? ` (${keys})` : "");
+  return h("button.plain", { type: "button", title: label, "aria-label": label, disabled, "data-action": key, onclick: run }, icon(name));
+}
+
+function show(next: Area): void {
+  area = next;
+  let shown = open.get(area.id);
+  if (!shown) {
+    const view = h("div.view", { "data-area": area.id });
+    const properties = h("div.panel", { "data-area": area.id });
+    views.append(view);
+    panels.append(properties);
+    shown = { view, properties, area: area.open(app, view, properties) };
+    open.set(area.id, shown);
   }
-  tbody.querySelectorAll("button[data-apply]").forEach((b) => {
-    b.addEventListener("click", () => void applyCarData(Number((b as HTMLElement).dataset.apply)));
-  });
-  tbody.querySelectorAll("tr").forEach((tr) => {
-    tr.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement).tagName === "INPUT") return;
-      selectCar(Number((tr as HTMLElement).dataset.id));
-    });
-  });
+  for (const [id, one] of open) one.view.hidden = one.properties.hidden = id !== area.id;
+  update();
 }
 
-function selectCar(id: number): void {
-  selectedCar = id;
-  renderCars();
-  const car = project?.cars.find((c) => c.id === id);
-  $("properties-body").innerHTML = car
-    ? `<p><b>${escapeHtml(car.name)}</b></p><p class="dim">id ${car.id} · ${escapeHtml(car.brand)}</p>
-       <p>price ${car.price} · power ${car.power} · weight ${car.weight}</p>
-       <p class="dim">defaults: ${car.defaulted.join(", ") || "none"}</p>`
-    : '<p class="dim">Select a car in the Data workspace.</p>';
-}
-
-async function applyCarData(id: number): Promise<void> {
-  const tr = $("cars").querySelector(`tr[data-id="${id}"]`)!;
-  for (const field of ["price", "power", "weight"]) {
-    const fieldInput = tr.querySelector(`input[data-field="${field}"]`) as HTMLInputElement;
-    const value = Number(fieldInput.value);
-    const op = { op: "set_car_data", car: id, field, value };
-    const res = await invoke<StudioResponse>("op", { project: projectPath, json: JSON.stringify(op) });
-    logHistory(`${res.ok ? "ok" : "FAIL"} set_car_data ${id}.${field}=${value}${res.diagnostics?.length ? ` (${res.diagnostics[0].code})` : ""}`);
+/** Takes steps back or makes them again until `number` is the last one in effect. */
+async function goTo(number: number, at: number): Promise<void> {
+  const back = number < at;
+  // Taking back a change from outside is a step too and leaves the number as it is.
+  while (back ? at > number : at < number) {
+    const reply = await call<{ at: number }>(back ? "undo" : "redo");
+    if (!reply.ok || !reply.value) {
+      showProblems(reply.problems);
+      break;
+    }
+    at = reply.value.at;
   }
-  await openProject(projectPath);
-  selectCar(id);
+  await reload();
 }
 
-async function runScriptCommand(cmd: "check" | "build"): Promise<void> {
-  const out = await invoke<string>(cmd, { project: projectPath });
-  $("script-output").textContent = out;
-  try {
-    const res = JSON.parse(out) as StudioResponse & { diagnostics?: { code: string; message: string }[] };
-    logHistory(`${cmd} ${res.ok === false ? "FAIL" : "ok"}${res.diagnostics?.length ? ` (${res.diagnostics.length} diagnostics)` : ""}`);
-  } catch {
-    logHistory(`${cmd} ran`);
+async function closeProject(): Promise<void> {
+  if (!(await mayLeave(openAreas()))) return;
+  await call("close_project");
+  for (const one of open.values()) {
+    one.area.close?.();
+    one.view.remove();
+    one.properties.remove();
+  }
+  open.clear();
+  project = selection = null;
+  draw();
+  showProblems([]);
+  await start();
+}
+
+async function begin(reply: Reply<Project>): Promise<boolean> {
+  if (!reply.ok || !reply.value) return false;
+  project = reply.value;
+  document.body.replaceChildren(page);
+  show(areas[0]!);
+  void history.update();
+  void lookAhead();
+  return true;
+}
+
+async function openSettings(): Promise<void> {
+  const before = (await call<Settings>("read_settings")).value;
+  await settingsDialog();
+  const after = (await call<Settings>("read_settings")).value;
+  if (before?.language !== after?.language) {
+    await useLanguage(after ?? {});
+    if (project) return void reload();
+    await start();
   }
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const useLanguage = (settings: Settings): Promise<void> =>
+  setLanguage((settings.language as Lang | null) ?? systemLanguage(), ["texts", ...areas.map((a) => `areas/${a.id}/texts`)]);
+
+async function start(): Promise<void> {
+  document.body.replaceChildren(await startPage({ begin, settings: openSettings }));
 }
 
-window.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll("#workspaces button").forEach((b) => {
-    b.addEventListener("click", () => showWorkspace((b as HTMLElement).dataset.ws!));
-  });
-  $("open-project").addEventListener("click", () => {
-    const path = input("project-path").value.trim();
-    if (path) void openProject(path).catch((e) => logHistory(`open failed: ${e}`));
-  });
-  $("new-project").addEventListener("click", () => {
-    void (async () => {
-      const dir = input("new-dir").value.trim();
-      const id = input("new-id").value.trim();
-      if (!dir || !id) return;
-      const res = await invoke<StudioResponse>("new_project", { dir, id });
-      logHistory(`new ${id} ${res.ok ? "ok" : "FAIL"}`);
-      if (res.ok) await openProject(dir);
-    })();
-  });
-  $("script-check").addEventListener("click", () => void runScriptCommand("check"));
-  $("script-build").addEventListener("click", () => void runScriptCommand("build"));
+document.addEventListener("keydown", (event) => {
+  // Where the page is a browser's, these would load it anew and lose what is not saved.
+  if (event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "r")) event.preventDefault();
+  // In a field the keys undo what was typed.
+  const typing = "input:not([type=checkbox], [type=range], [type=color]), textarea, [contenteditable]";
+  if (!project || (event.target as HTMLElement).closest(typing)) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "z" || key === "y") {
+    event.preventDefault();
+    void app.run(key === "y" || event.shiftKey ? "redo" : "undo");
+  }
 });
 
-export {};
+onNative("close-asked", () => void mayLeave(openAreas()).then((may) => may && native("close_window")));
+
+onDrop((paths) => {
+  if (project) area.drop?.(app, paths);
+});
+
+setInterval(() => {
+  if (!project || document.hidden) return;
+  void call<string>("project_revision").then((reply) => {
+    if (reply.ok && project && reply.value !== project.revision) return reload();
+  });
+}, LOOK_EVERY);
+
+const settings = (await call<Settings>("read_settings")).value ?? {};
+await useLanguage(settings);
+// A project given at the start (`gt-studio <folder>`) is open already.
+if (!(await begin(await call<Project>("project_info")))) await start();
+void lookForUpdate(() => mayLeave(openAreas()));

@@ -1,93 +1,117 @@
-//! `gtstudio new`: the project on disk (design §4.1). Delegates the mod scaffold to `gtmod new`
-//! (shared code, pinned tag — design §4), then adds the Studio layer.
+//! The project as a whole: made, looked at, checked file by file.
 
+use std::fs;
 use std::path::Path;
 
-use gtmod::json::Diagnostic;
+use gtcore::Manifest;
+use serde::Serialize;
 
-use crate::{to_json, Response, EXIT_OK};
+use crate::car::{BrandFile, CarFile};
+use crate::{files, kit, set, Problem, Result, E_EXISTS, E_MISSING};
 
-pub const STUDIO_TOML: &str = "# GT Beyond Studio project file: format version and open pages only.\n# Nothing a build needs (design 4.1).\nformat = 1\nopen_pages = []\n";
+const STUDIO_TOML: &str = "# GT Beyond Studio project. Nothing a mod needs is in here.\nformat = 1\n";
 
-/// Directories of the Studio layer (design §4.1). `build/` is made by the Studio, never edited.
-const STUDIO_DIRS: &[&str] = &["cars", "pictures", "menus", "championships", "sounds", "build", ".studio"];
-
-/// `gtstudio new <dir> --id <id> [--name <name>] [--author <author>]` → (stdout JSON, exit code).
-pub fn new(dir: &str, id: &str, name: Option<&str>, author: Option<&str>) -> (String, i32) {
-    let mut args = vec!["new".to_string(), dir.to_string(), "--id".to_string(), id.to_string()];
-    if let Some(n) = name {
-        args.push("--name".to_string());
-        args.push(n.to_string());
+/// Makes a new project in `folder`, which has to be empty or not there yet.
+pub fn create(folder: &Path, id: &str, name: &str, author: &str) -> Result<()> {
+    let word = |text: &str| toml_edit::Value::from(text).to_string();
+    let manifest = format!(
+        "id = {}\nname = {}\nversion = \"0.1.0\"\nauthor = {}\ngame = \"UCES01245@2.00\"\napi = \"^1\"\n",
+        word(id), word(name), word(author)
+    );
+    if name.trim().is_empty() || author.trim().is_empty() {
+        return Err(Problem::new(crate::E_VALUE, "A mod needs a name and an author."));
     }
-    if let Some(a) = author {
-        args.push("--author".to_string());
-        args.push(a.to_string());
+    Manifest::parse_str(&manifest)?;
+    match fs::read_dir(folder).map(|mut entries| entries.next().is_none()) {
+        Ok(false) => return Err(Problem::new(E_EXISTS, format!("The folder {} is not empty.", folder.display()))),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(Problem::io(folder.display(), e)),
+        _ => {}
     }
-    // shortcut: gtmod finds api/ and tools/gtts/ through its own cargo git checkout or
-    // GT_REPO_ROOT, and the GTTS compiler needs node + typescript at runtime; upgrade in M1 when
-    // the Studio pins its own declarations and compiler runtime (docs/obsidian/10, task T4).
-    let (json, code) = gtmod::execute(&args);
-    if code != 0 {
-        return (json, code);
-    }
-
-    let root = Path::new(dir);
-    let mut files: Vec<String> = serde_json::from_str::<serde_json::Value>(&json)
-        .ok()
-        .and_then(|v| v.get("files").cloned())
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
-
-    for d in STUDIO_DIRS {
-        if let Err(e) = std::fs::create_dir_all(root.join(d)) {
-            return studio_error(format!("cannot create {d}/: {e}"));
-        }
-    }
-    if let Err(e) = std::fs::write(root.join("studio.toml"), STUDIO_TOML) {
-        return studio_error(format!("cannot write studio.toml: {e}"));
-    }
-    files.push("studio.toml".to_string());
-
-    (
-        to_json(&Response {
-            ok: true,
-            command: "new".to_string(),
-            op: None,
-            files,
-            diagnostics: Vec::new(),
-        }),
-        EXIT_OK,
-    )
+    let write = |file: &str, text: &str| files::write_atomic(&folder.join(file), text.as_bytes());
+    write("mod.toml", &manifest)?;
+    write("studio.toml", STUDIO_TOML)?;
+    write("scripts/main.ts", "export function main(): void {\n}\n")?;
+    write(".gitignore", "build/\n.studio/\n")
 }
 
-fn studio_error(message: String) -> (String, i32) {
-    (
-        to_json(&Response {
-            ok: false,
-            command: "new".to_string(),
-            op: None,
-            files: Vec::new(),
-            diagnostics: vec![Diagnostic::simple(crate::E_INTERNAL, message)],
-        }),
-        crate::EXIT_FAILED,
-    )
+/// An error unless `folder` is a mod's folder.
+pub fn check_is_project(folder: &Path) -> Result<()> {
+    if folder.join("mod.toml").is_file() {
+        return Ok(());
+    }
+    let text = format!("{} is not a mod: it has no file mod.toml.", folder.display());
+    Err(Problem::new(E_MISSING, text))
 }
 
-/// The open project as assistants and the window read it (MCP `project_info`, window Data panel).
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct ProjectInfo {
-    pub path: String,
-    pub mod_toml: Option<String>,
-    pub studio_toml: Option<String>,
-    pub cars: Vec<crate::car::CarInfo>,
+#[derive(Debug, Clone, Serialize)]
+pub struct CarEntry {
+    pub id: String,
+    /// `None` when `car.toml` has a problem.
+    pub car: Option<CarFile>,
+    pub problems: Vec<Problem>,
+    /// `model.glb` is there: its size in bytes and when it changed.
+    pub model: Option<files::FileEntry>,
 }
 
-pub fn info(project: &Path) -> Result<ProjectInfo, Diagnostic> {
-    let read = |name: &str| std::fs::read_to_string(project.join(name)).ok();
-    Ok(ProjectInfo {
-        path: project.to_string_lossy().to_string(),
-        mod_toml: read("mod.toml"),
-        studio_toml: read("studio.toml"),
-        cars: crate::car::list_cars(project)?,
-    })
+/// Every car of the project, by id.
+pub fn cars(project: &Path, all: &[files::FileEntry]) -> Vec<CarEntry> {
+    all.iter()
+        .filter_map(|entry| Some((entry, entry.file.strip_prefix("cars/")?.strip_suffix("/car.toml")?)))
+        .filter(|(_, id)| !id.contains('/'))
+        .map(|(entry, id)| {
+            let parsed = files::read_text(project, &entry.file)
+                .map_err(|e| vec![e])
+                .and_then(|text| CarFile::parse(&entry.file, &text))
+                .and_then(|car| crate::car::check_id(id).map(|()| car).map_err(|e| vec![e.at(&entry.file)]));
+            let model = format!("cars/{id}/model.glb");
+            let (car, problems) = match parsed {
+                Ok(car) => (Some(car), Vec::new()),
+                Err(problems) => (None, problems),
+            };
+            CarEntry { id: id.into(), car, problems, model: all.iter().find(|e| e.file == model).cloned() }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BrandEntry {
+    pub id: String,
+    /// `None` when its file has a problem.
+    pub brand: Option<BrandFile>,
+    pub problems: Vec<Problem>,
+}
+
+/// Every brand of the project, by id.
+pub fn brands(project: &Path, all: &[files::FileEntry]) -> Vec<BrandEntry> {
+    all.iter()
+        .filter_map(|entry| Some((&entry.file, entry.file.strip_prefix("brands/")?.strip_suffix(".toml")?)))
+        .map(|(file, id)| {
+            let parsed = files::read_text(project, file).map_err(|e| vec![e]).and_then(|text| BrandFile::parse(file, &text));
+            let (brand, problems) = match parsed {
+                Ok(brand) => (Some(brand), Vec::new()),
+                Err(problems) => (None, problems),
+            };
+            BrandEntry { id: id.into(), brand, problems }
+        })
+        .collect()
+}
+
+/// What is wrong with the text of one of the project's own files. Files the core does not know have no problems here.
+pub fn check_file(file: &str, text: &str) -> Vec<Problem> {
+    let parts: Vec<&str> = file.split('/').collect();
+    match parts[..] {
+        ["mod.toml"] => Manifest::parse_str(text).err().map(|e| Problem::from(e).at(file)).into_iter().collect(),
+        ["cars", _, "car.toml"] => CarFile::parse(file, text).err().unwrap_or_default(),
+        ["brands", name] if name.ends_with(".toml") => BrandFile::parse(file, text).err().unwrap_or_default(),
+        _ if file.ends_with(".toml") => set::parse(file, text).err().into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The declarations and settings that another editor needs to help with the scripts; not part of the project's history.
+pub fn api_version() -> Result<String> {
+    let path = kit::root().join("api/gtts-manifest.json");
+    let text = fs::read_to_string(&path).map_err(|e| Problem::io(path.display(), e))?;
+    let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| Problem::io(path.display(), e))?;
+    Ok(json["apiVersion"].as_str().unwrap_or_default().to_string())
 }

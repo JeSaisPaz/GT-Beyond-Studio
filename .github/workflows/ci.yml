@@ -6,7 +6,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # studio-window is excluded: its build needs libwebkit2gtk-4.1-dev and `npm ci` in
-      # apps/studio-window/ui (Tauri Linux system deps + the tsc frontend build). A window job
-      # is added when CI installs those (see docs/obsidian/11).
-      - run: cargo test --workspace --exclude studio-window
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+      - run: python3 -m unittest discover -s tools/release -p 'test_*.py' -v
+      - run: npm ci && npm test
+        working-directory: apps/studio-window/ui
+      - run: cargo test --workspace

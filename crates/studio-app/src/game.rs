@@ -1,0 +1,488 @@
+//! The installed GT Beyond, and a game started with the project's mod: its log, and the test connection
+//! (`runtime/app/headless_control.hpp` of GT Beyond) over which it reloads the mod or gives a picture.
+
+use std::env::var_os;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use gtcore::launch::{build_launch_plan, GameFiles, LaunchPaths, ProfileConfig};
+use gtcore::settings::{ScreenMode, Settings as GameSettings};
+use gtcore::Manifest;
+use serde::{Deserialize, Serialize};
+use studio_core::{files, Problem};
+
+use crate::Settings;
+
+pub const E_NO_GAME: &str = "E_NO_GAME";
+/// The folder in the settings is another one.
+pub const E_NOT_THE_GAME: &str = "E_NOT_THE_GAME";
+pub const E_GAME_NOT_BUILT: &str = "E_GAME_NOT_BUILT";
+pub const E_GAME_BUSY: &str = "E_GAME_BUSY";
+pub const E_GAME_START: &str = "E_GAME_START";
+pub const E_NO_GAME_RUNS: &str = "E_NO_GAME_RUNS";
+/// The game refused a command and said why.
+pub const E_GAME_SAID: &str = "E_GAME_SAID";
+pub const E_CONNECTION: &str = "E_CONNECTION";
+
+/// Its own preset: the player's presets and saves are never touched by a test.
+const PRESET: &str = "studio";
+/// In the Studio's own folder: the pictures its games showed, for all projects together.
+pub const PICTURES: &str = "game-pictures";
+const MAX_LINES: usize = 20_000;
+const MAX_LINE: usize = 4000;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Game {
+    pub data: PathBuf,
+    pub program: PathBuf,
+    #[serde(skip)]
+    files: GameFiles,
+}
+
+/// Where the launcher keeps the player's data (`rust/launcher/src/paths.rs`): `GT_BEYOND_HOME`, else the folder the
+/// player moved it to, else the system's place.
+fn installed() -> Option<PathBuf> {
+    let set = |name: &str| var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    if let Some(home) = var_os("GT_BEYOND_HOME").filter(|v| !v.is_empty()) {
+        return Some(home.into());
+    }
+    let home = |under: &str| std::env::home_dir().map(|home| home.join(under));
+    let config = if cfg!(windows) { set("APPDATA") } else { set("XDG_CONFIG_HOME").or_else(|| home(".config")) };
+    let moved = config
+        .and_then(|dir| fs::read_to_string(dir.join("GT Beyond").join("data-folder")).ok())
+        .map(|text| PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+        .filter(|dir| dir.is_absolute());
+    moved.or_else(|| {
+        if cfg!(windows) {
+            set("LOCALAPPDATA").map(|base| base.join("GT Beyond").join("data"))
+        } else {
+            set("XDG_DATA_HOME").or_else(|| home(".local/share")).map(|base| base.join("GT Beyond"))
+        }
+    })
+}
+
+fn is_data_folder(place: &Path) -> bool {
+    ["build", "game", "memstick", "profiles"].iter().any(|name| place.join(name).exists())
+}
+
+/// The game to test with: what the settings name, else the installed one.
+pub fn find(settings: &Settings) -> Result<Game, Problem> {
+    if let Some(chosen) = &settings.game {
+        if !chosen.is_file() && !is_data_folder(chosen) && !is_data_folder(&chosen.join("data")) {
+            let text = format!(
+                "{} is not the data folder of GT Beyond, the one with the folders build and game. Leave the setting empty, and the Studio finds it by itself.",
+                chosen.display()
+            );
+            return Err(Problem::new(E_NOT_THE_GAME, text));
+        }
+    }
+    let chosen = settings.game.clone().map(|place| if place.is_file() || is_data_folder(&place) { place } else { place.join("data") });
+    let place = chosen.or_else(installed);
+    let place = place.filter(|p| p.exists()).ok_or_else(|| {
+        Problem::new(E_NO_GAME, "GT Beyond was not found on this PC. Install it and start it once, or choose its data folder in the settings.")
+    })?;
+    if place.is_file() {
+        // A developer's game program; its data folder is the one of GT_BEYOND_HOME or the installed one.
+        let files = GameFiles::development(&place)?;
+        let data = installed().unwrap_or_else(|| files.folder.join("work").join("studio"));
+        return Ok(Game { data, program: files.executable.clone(), files });
+    }
+    let files = GameFiles::built(&place)?;
+    if !files.executable.is_file() || !files.elf.is_file() {
+        return Err(Problem::new(E_GAME_NOT_BUILT, "GT Beyond is installed, but its game is not built yet. Start GT Beyond and choose your disc first."));
+    }
+    Ok(Game { data: place, program: files.executable.clone(), files })
+}
+
+impl Game {
+    /// The folder with the game's own tables, as `studio-data` takes it.
+    pub fn tables(&self) -> Option<PathBuf> {
+        [&self.files.folder, &self.data.join("game")]
+            .into_iter()
+            .map(|folder| folder.join("extracted"))
+            .find(|folder| folder.join("vol").is_dir())
+    }
+
+    pub fn catalogue(&self) -> Result<studio_data::Catalogue, Problem> {
+        let tables = self.tables().ok_or_else(|| Problem::new(E_NO_GAME, "The tables of the installed game were not found."))?;
+        studio_data::Catalogue::load(&tables).map_err(|e| Problem::new(&e.code, e.message))
+    }
+
+    /// Its cars, for the lists that name one.
+    pub fn cars(&self) -> Result<Vec<studio_data::GameCar>, Problem> {
+        let mut cars = self.catalogue()?.cars;
+        cars.sort_by(|a, b| (&a.maker, &a.name).cmp(&(&b.maker, &b.name)));
+        Ok(cars)
+    }
+}
+
+/// Where the Studio notes its running game, to find it again when it was itself ended in between.
+const NOTE: &str = "running-game.json";
+
+#[derive(Serialize, Deserialize)]
+struct Note {
+    link_name: String,
+    secret: String,
+    lock: PathBuf,
+    log: PathBuf,
+    printed: PathBuf,
+}
+
+impl Note {
+    /// The secret lets anybody play the game: only this user may read it.
+    fn write(&self, file: &Path) -> Result<(), Problem> {
+        let _ = fs::remove_file(file);
+        let mut options = File::options();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let text = serde_json::to_vec(self).expect("a note is JSON");
+        options.open(file).and_then(|mut file| file.write_all(&text)).map_err(|e| Problem::io(file.display(), e))
+    }
+}
+
+/// A game this Studio started, or one that an earlier Studio left running.
+pub struct Running {
+    /// `None` for the second kind: its lock tells whether it still runs.
+    child: Option<Child>,
+    note: PathBuf,
+    /// Exit status once it has ended.
+    ended: Option<i32>,
+    /// The Studio ended it; its exit status says nothing then.
+    stopped: bool,
+    log: Tail,
+    printed: Tail,
+    lines: Vec<String>,
+    /// Lines dropped from the front of `lines`.
+    dropped: usize,
+    link: Option<Link>,
+    link_name: String,
+    secret: String,
+    // Held as long as the game runs, as the launcher does: one game for each data folder.
+    lock: File,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct State {
+    pub running: bool,
+    /// How it ended; `None` while it runs or when a signal ended it.
+    pub status: Option<i32>,
+    pub lines: Vec<String>,
+    /// Ask with this next time to get only what is new.
+    pub next: usize,
+}
+
+/// Starts the game with the mod in `folder` and nothing else. It leaves the pictures it shows in
+/// `game-pictures` of `home`, the Studio's own folder.
+pub fn start(game: &Game, folder: &Path, home: &Path) -> Result<Running, Problem> {
+    let manifest = Manifest::load(std::path::absolute(folder).map_err(|e| Problem::io(folder.display(), e))?)?;
+    let preset = game.data.join("profiles").join(PRESET);
+    fs::create_dir_all(&preset).map_err(|e| Problem::io(preset.display(), e))?;
+
+    let logs = game.data.join("logs");
+    fs::create_dir_all(&logs).map_err(|e| Problem::io(logs.display(), e))?;
+    let lock_file = logs.join("lock");
+    let lock = File::options().write(true).create(true).truncate(false).open(&lock_file);
+    let lock = lock.map_err(|e| Problem::io(lock_file.display(), e))?;
+    lock.try_lock().map_err(|_| Problem::new(E_GAME_BUSY, "GT Beyond is running already. Close it first."))?;
+
+    // The player's settings, but in a window: the Studio stands beside it.
+    let (settings, text) = game_settings(&game.data);
+    let settings_file = preset.join("settings.json");
+    files::write_atomic(&settings_file, text.as_bytes())?;
+
+    let mut profile = ProfileConfig::new(PRESET, "GT Beyond Studio");
+    profile.enable(&manifest.id);
+    let paths = LaunchPaths {
+        data_root: game.data.clone(),
+        standard_memstick: game.data.join("memstick"),
+        settings: settings_file,
+        game: game.files.clone(),
+    };
+    let plan = build_launch_plan(&profile, &[manifest], &settings, &paths)?;
+
+    let log = PathBuf::from(&plan.log);
+    let printed = log.with_extension("out.log");
+    let _ = fs::remove_file(&log);
+    let output = File::create(&printed).map_err(|e| Problem::io(printed.display(), e))?;
+    let errors = output.try_clone().map_err(|e| Problem::io(printed.display(), e))?;
+    let stdin = lock.try_clone().map_err(|e| Problem::io(lock_file.display(), e))?;
+    fs::create_dir_all(&plan.cwd).map_err(|e| Problem::io(&plan.cwd, e))?;
+    let secret = random()?;
+    let link_name = link_name(&secret);
+
+    let mut command = Command::new(&plan.executable);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // no console window
+    let child = command
+        .args(plan.argv.iter().skip(1))
+        .current_dir(&plan.cwd)
+        .envs(&plan.env)
+        .env("GT_HD_DUMP", std::path::absolute(home.join(PICTURES)).map_err(|e| Problem::io(home.display(), e))?)
+        .env("GT_BEYOND_CONTROL", &link_name)
+        .env("GT_BEYOND_CONTROL_SECRET", &secret)
+        .stdin(Stdio::from(stdin))
+        .stdout(output)
+        .stderr(errors)
+        .spawn()
+        .map_err(|e| Problem::new(E_GAME_START, format!("The game could not be started: {}: {e}", plan.executable)))?;
+    let note = home.join(NOTE);
+    // Without it the game plays all the same.
+    let _ = Note { link_name: link_name.clone(), secret: secret.clone(), lock: lock_file, log: log.clone(), printed: printed.clone() }.write(&note);
+    Ok(Running {
+        child: Some(child),
+        note,
+        ended: None,
+        stopped: false,
+        log: Tail::new(log),
+        printed: Tail::new(printed),
+        lines: Vec::new(),
+        dropped: 0,
+        link: None,
+        link_name,
+        secret,
+        lock,
+    })
+}
+
+/// The game an earlier Studio started and left running. Only that game knows the secret, so a note that is out of date
+/// finds nothing.
+pub fn find_running(home: &Path) -> Option<Running> {
+    let file = home.join(NOTE);
+    let note: Note = serde_json::from_slice(&fs::read(&file).ok()?).ok()?;
+    let link = Link::open(&note.link_name, &note.secret, Duration::from_millis(300), Duration::from_secs(2)).ok()?;
+    let lock = File::options().write(true).open(&note.lock).ok()?;
+    Some(Running {
+        child: None,
+        note: file,
+        ended: None,
+        stopped: false,
+        log: Tail::new(note.log),
+        printed: Tail::new(note.printed),
+        lines: Vec::new(),
+        dropped: 0,
+        link: Some(link),
+        link_name: note.link_name,
+        secret: note.secret,
+        lock,
+    })
+}
+
+/// The player's settings with the window mode put in; as the game's own version wrote them, whatever this one knows.
+fn game_settings(data: &Path) -> (GameSettings, String) {
+    let held = fs::read_to_string(data.join("settings.json")).ok();
+    let json = held.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()).filter(|v| v.is_object());
+    if let Some(mut json) = json {
+        json["screen_mode"] = "windowed".into();
+        let text = json.to_string();
+        if let Ok(known) = GameSettings::from_json(&text) {
+            return (known, text);
+        }
+    }
+    let mut fresh = GameSettings::default();
+    fresh.screen_mode = ScreenMode::Windowed;
+    let text = fresh.to_json();
+    (fresh, text)
+}
+
+fn random() -> Result<String, Problem> {
+    let mut bytes = [0u8; 24];
+    getrandom::fill(&mut bytes).map_err(|e| Problem::io("random numbers", e))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn link_name(secret: &str) -> String {
+    let name = format!("gt-beyond-studio-{}", &secret[..12]);
+    if cfg!(windows) {
+        return name;
+    }
+    let folder = var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(std::env::temp_dir);
+    folder.join(name).to_string_lossy().into_owned()
+}
+
+impl Running {
+    pub fn is_running(&mut self) -> bool {
+        if self.ended.is_none() {
+            self.ended = match &mut self.child {
+                Some(child) => child.try_wait().ok().flatten().map(|status| status.code().unwrap_or(-1)),
+                None => self.lock.try_lock().is_ok().then_some(-1),
+            };
+            if self.ended.is_some() {
+                let _ = self.lock.unlock();
+                let _ = fs::remove_file(&self.note);
+            }
+        }
+        self.ended.is_none()
+    }
+
+    /// The log from line `from` on: what the mods and the library say and what went wrong, or `everything`.
+    pub fn state(&mut self, from: usize, everything: bool) -> State {
+        let running = self.is_running();
+        self.log.read(!running, &mut self.lines);
+        self.printed.read(!running, &mut self.lines);
+        if self.lines.len() > MAX_LINES {
+            let over = self.lines.len() - MAX_LINES;
+            self.lines.drain(..over);
+            self.dropped += over;
+        }
+        let next = self.dropped + self.lines.len();
+        let skip = from.saturating_sub(self.dropped).min(self.lines.len());
+        let lines = self.lines[skip..].iter().filter(|line| everything || is_for_authors(line)).cloned().collect();
+        State { running, status: self.ended.map(|s| if self.stopped { 0 } else { s }).filter(|s| *s >= 0), lines, next }
+    }
+
+    /// One line over the test connection, and the game's answer.
+    pub fn ask(&mut self, line: &str, within: Duration) -> Result<String, Problem> {
+        if !self.is_running() {
+            return Err(Problem::new(E_NO_GAME_RUNS, "The game is not running."));
+        }
+        if line.contains(['\n', '\r']) {
+            return Err(Problem::new(studio_core::E_USAGE, "A command to the game is one line."));
+        }
+        if self.link.is_none() {
+            self.link = Some(Link::open(&self.link_name, &self.secret, Duration::from_secs(20), Duration::from_secs(20))?);
+        }
+        let answer = self.link.as_ref().expect("opened above").ask(line, within);
+        if answer.is_err() {
+            self.link = None;
+        }
+        let answer = answer?;
+        match answer.strip_prefix("error") {
+            Some(why) => Err(Problem::new(E_GAME_SAID, why.trim_start_matches([':', ' ']))),
+            None => Ok(answer.strip_prefix("ok").unwrap_or(&answer).trim_start().to_string()),
+        }
+    }
+
+    /// Ends the game: it gets a moment to close by itself.
+    pub fn stop(&mut self) {
+        self.stopped |= self.is_running();
+        if self.is_running() && self.ask("quit", Duration::from_secs(2)).is_ok() {
+            let until = Instant::now() + Duration::from_secs(5);
+            while self.is_running() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        if self.is_running() {
+            if let Some(child) = &mut self.child {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            self.is_running();
+        }
+    }
+
+    pub fn is_own(&self) -> bool {
+        self.child.is_some()
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if !cfg!(windows) && !self.is_running() {
+            let _ = fs::remove_file(&self.link_name);
+        }
+    }
+}
+
+/// The game's own system lines (`[io]`, `[display]` ... thousands a minute) say nothing to somebody who makes a mod.
+fn is_for_authors(line: &str) -> bool {
+    match line.strip_prefix('[').and_then(|rest| rest.split_once(']')) {
+        Some(("mods" | "gtts" | "script", _)) => true,
+        Some(_) => false,
+        None => !line.starts_with("platform:") && !line.trim().is_empty(),
+    }
+}
+
+/// The new whole lines of a file that another program writes.
+struct Tail {
+    path: PathBuf,
+    at: u64,
+    rest: Vec<u8>,
+}
+
+impl Tail {
+    fn new(path: PathBuf) -> Tail {
+        Tail { path, at: 0, rest: Vec::new() }
+    }
+
+    fn read(&mut self, last: bool, lines: &mut Vec<String>) {
+        let Ok(mut file) = File::open(&self.path) else { return };
+        if file.seek(SeekFrom::Start(self.at)).is_err() {
+            return;
+        }
+        // What does not fit comes with the next call.
+        self.at += file.take(4 << 20).read_to_end(&mut self.rest).unwrap_or(0) as u64;
+        while let Some(end) = self.rest.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = self.rest.drain(..=end).collect();
+            lines.push(text(&line));
+        }
+        if self.rest.len() > MAX_LINE || (last && !self.rest.is_empty()) {
+            lines.push(text(&std::mem::take(&mut self.rest)));
+        }
+    }
+}
+
+fn text(line: &[u8]) -> String {
+    String::from_utf8_lossy(&line[..line.len().min(MAX_LINE)]).trim_end().to_string()
+}
+
+/// The test connection. A thread owns it, because reading from a Windows pipe cannot be given a time limit.
+struct Link {
+    ask: Sender<String>,
+    answers: Receiver<std::io::Result<String>>,
+}
+
+impl Link {
+    /// The game opens it while it starts: `patience` for that, `within` for its first answer.
+    fn open(name: &str, secret: &str, patience: Duration, within: Duration) -> Result<Link, Problem> {
+        let until = Instant::now() + patience;
+        let (reader, writer) = loop {
+            match connect(name) {
+                Ok(pair) => break pair,
+                Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
+                Err(e) => return Err(Problem::new(E_CONNECTION, format!("The game does not answer: {e}"))),
+            }
+        };
+        let (ask, asked) = channel::<String>();
+        let (answer, answers) = channel();
+        std::thread::spawn(move || {
+            let (mut reader, mut writer) = (BufReader::new(reader), writer);
+            for line in asked {
+                let mut said = String::new();
+                let done = writer.write_all(format!("{line}\n").as_bytes()).and_then(|()| match reader.read_line(&mut said) {
+                    Ok(0) => Err(std::io::Error::other("the connection was closed")),
+                    other => other,
+                });
+                let failed = done.is_err();
+                if answer.send(done.map(|_| said.trim_end().to_string())).is_err() || failed {
+                    return;
+                }
+            }
+        });
+        let link = Link { ask, answers };
+        link.ask(&format!("auth {secret}"), within)?;
+        Ok(link)
+    }
+
+    fn ask(&self, line: &str, within: Duration) -> Result<String, Problem> {
+        let fail = |e: String| Problem::new(E_CONNECTION, format!("The game does not answer: {e}"));
+        self.ask.send(line.to_string()).map_err(|e| fail(e.to_string()))?;
+        self.answers.recv_timeout(within).map_err(|e| fail(e.to_string()))?.map_err(|e| fail(e.to_string()))
+    }
+}
+
+#[cfg(unix)]
+fn connect(name: &str) -> std::io::Result<(impl Read + Send + 'static, impl Write + Send + 'static)> {
+    let stream = std::os::unix::net::UnixStream::connect(name)?;
+    Ok((stream.try_clone()?, stream))
+}
+
+#[cfg(windows)]
+fn connect(name: &str) -> std::io::Result<(impl Read + Send + 'static, impl Write + Send + 'static)> {
+    let pipe = File::options().read(true).write(true).open(format!(r"\\.\pipe\{name}"))?;
+    Ok((pipe.try_clone()?, pipe))
+}

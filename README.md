@@ -1,51 +1,72 @@
 # GT Beyond Studio
 
-The mod-making program for GT Beyond: import cars, replace pictures, design menu pages, edit car
-data, build championships, write scripts, test in the game, publish to the Workshop. A Tauri app
-with a Rust core; every window action also exists as a `gtstudio` command and over a built-in MCP
-server, so AI assistants are users of equal rank.
+Make mods for [GT Beyond](https://github.com/JeSaisPaz/GT-Beyond) without writing code.
 
-**Status: M0 (spine) in progress.** Design: `docs/plans/2026-12-26-studio.md`. Working notes:
-`docs/obsidian/` (start at `docs/obsidian/00 - Index.md`).
+- **Cars:** bring in a 3D model (.glb, .gltf, .fbx, .obj) or start from a car of your own game. The Studio finds the wheels, puts the
+  car on the ground, repairs it and makes the simpler versions the game shows from far away.
+- **Paint:** up to 32 colours for each car, with stickers, stripes and text placed right on the body.
+- **Menus, pictures, sounds, music, car data and championships:** each has a page of its own. Scripts are there too, with a debugger.
+- **Test:** start the real game with your mod and see changes without leaving it.
+- **Publish:** save a mod file to share, or send the mod to the Workshop with one button. Others see it once it has been approved.
+
+## Install
+Get the setup (Windows) or the AppImage (Linux) from the [releases](https://github.com/JeSaisPaz/GT-Beyond-Studio/releases). You need
+GT Beyond 0.4.0 or newer, with your own disc set up in it. The programs are not signed, so Windows may warn at the first start.
+
+## First steps
+The [tutorials](https://gtbeyond.android-dev-network.win/studio) show each step in short clips. In short:
+
+1. **New mod:** give it a name.
+2. **Add a car**, choose the car of the game it should drive like, then **Import a model** and **Set up**.
+3. Look at the four wheels and the name, then open **Test** and start the game.
+4. In **Publish**, say where the model comes from. Only publish models you made or are allowed to share.
+
+Everything the window does can also be done from the command line with `gtstudio`, and by AI assistants (`gtstudio mcp`).
 
 This is a free fan project. It is not made, endorsed or supported by Sony Interactive Entertainment
 or Polyphony Digital. Gran Turismo and all car, maker and sponsor names and logos belong to their
-owners. The Studio ships nothing from any disc and needs an installed GT Beyond with a built game.
+owners. The Studio ships nothing from any disc.
+
+# For developers
+How it is built and how an area plugs in: `docs/obsidian/30 - Operations.md`. Other notes: `docs/obsidian/00 - Index.md`.
 
 ## Layout
 ```
-apps/gtstudio/       the command line (JSON on stdout, exit 0/1/2 as gtmod)
-crates/studio-core/  project and operations: the one apply path, undo journal
-docs/plans/          the agreed design and checklist
-docs/obsidian/       working notes: decisions, ground truth, feature matrix, milestone plans
+apps/studio-window/  the window (Tauri; the page is TypeScript in ui/)
+apps/gtstudio/       every command without a window, and the connection for AI assistants
+crates/studio-app/   the commands, one file for each area; finished mod, test in the game
+crates/studio-core/  project folder, its files, undo
+crates/studio-*/     what an area can do, without window and commands
+docs/                design, notes, plans
 ```
-
-Shared code (`gtcore`, `gtmod`, `hdart`) comes from GT-PSP-Decomp as a git dependency pinned to a
-release tag. Nothing is copied.
+Shared code (`gtcore`, `gtmod`) comes from GT-PSP-Decomp, pinned to a release tag in `Cargo.toml`.
 
 ## Build and test
+Needs Rust, Node 22 and `libclang`, on Linux also `libwebkit2gtk-4.1-dev`. Scripts are compiled by `gtmod`'s checkout, which needs
+`npm ci --prefix tools/adhoc` once (or `NODE_PATH` with `typescript`).
 ```
-cargo test           # workspace tests (CI excludes studio-window: needs libwebkit2gtk-4.1-dev + npm ci in its ui/)
-cargo run -p gtstudio -- new /tmp/my-mod --id my-mod --name "My Mod"
-cargo run -p gtstudio -- op '{"op":"add_car","id":838,"name":"My Car","brand":"My Brand"}' --project /tmp/my-mod
-cargo run -p gtstudio -- check --project /tmp/my-mod
+(cd apps/studio-window/ui && npm ci && npm test)
+cargo test --workspace
+cargo run -p studio-window -- /path/to/my-mod
+cargo run -p gtstudio -- help
 ```
-`check`/`build` delegate to `gtmod` (pinned `v0.3.0`); the GTTS compiler needs node with the
-`typescript` package on PATH (see `docs/obsidian/02 - Ground Truth 0.3.0.md`).
+`check` and `build` use `gtmod`, pinned in `Cargo.toml`. Development uses node with the `typescript`
+package on PATH (see `docs/obsidian/02 - Ground Truth 0.3.0.md`); installers carry Node, TypeScript,
+the GTTS compiler and declarations in `kit/`, so players need none of them installed.
 
-## MCP server (assistants are users of equal rank)
+## Without a window
 ```
-gtstudio mcp --project /path/to/my-mod     # MCP over stdio, scoped to the project
+gtstudio new-project --folder my-mod --id my-mod --name "My mod" --author me
+gtstudio --project my-mod add_car --id fox --name Fox --like s2000_99
+gtstudio --project my-mod check
+gtstudio --project my-mod mcp        # AI assistant over stdio: each command is a tool
 ```
-Tools: `op`, `undo`, `check`, `build`, `project_info`, `render`/`screenshot` (stubs until M2 /
-game-control wiring). Rights as the owner decided: full, publishing included; the only limit is
-outside (owner approval at the Workshop). See `docs/obsidian/01 - Decisions.md` round 2.
 
-## Window
-```
-cd apps/studio-window/ui && npm ci && cd ..
-cargo run -p studio-window                  # Linux: needs libwebkit2gtk-4.1-dev etc.
-```
+## Release
+`docs/release-checklist.md` builds and checks the Windows NSIS setup and Ubuntu 22.04 AppImage,
+then runs the clean-container acceptance. The release script writes files and checksums only; it
+publishes nothing. The window offers signed updates only when the player chooses **Update now**.
 
 ## Licence
-The launcher's licence: `LicenseRef-MITNC-1.0`.
+The launcher's licence: `LicenseRef-MITNC-1.0`. Third-party notices are in `THIRD_PARTY.md` and in
+each installer's `THIRD_PARTY_NOTICES.txt`.

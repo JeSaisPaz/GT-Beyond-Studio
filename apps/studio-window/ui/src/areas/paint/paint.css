@@ -1,0 +1,106 @@
+/* Paint: the row of colours over the view and the list of layers in the properties. */
+
+.paint-band {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 8px 12px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: rgb(20 22 24 / 0.9);
+  border: 1px solid #000;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 var(--line), 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+.paint-swatch {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--text);
+  background: var(--well);
+  border: 1px solid #000;
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+.paint-swatch:hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.18); }
+.paint-swatch[aria-selected="true"] { outline: 2px solid var(--chosen); outline-offset: 1px; }
+.paint-swatch.new { color: var(--text); background: var(--well); box-shadow: none; border-color: var(--edge); }
+.paint-swatch.new:hover { color: var(--ink); background: var(--raised); }
+.paint-swatch .paint-design-dot {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+  border: 1px solid #000;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
+}
+
+.paint-tip {
+  position: fixed;
+  z-index: 20;
+  padding: 4px 8px;
+  color: var(--ink);
+  background: #101112;
+  border: 1px solid #000;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.paint-facts { top: 12px; bottom: auto; }
+
+/* The list of layers of a design. */
+.paint-layers { display: flex; flex-direction: column; gap: 2px; }
+.paint-layer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  color: var(--ink);
+  text-align: left;
+  background: var(--well);
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.paint-layer:hover { background: var(--raised); }
+.paint-layer[aria-selected="true"] { background: #3a3f43; border-color: #000; box-shadow: inset 3px 0 0 var(--chosen); }
+.paint-layer > .icon { color: var(--muted); }
+.paint-layer[aria-selected="true"] > .icon { color: var(--chosen); }
+.paint-layer .paint-chip {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #000;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+.paint-layer-name { flex: none; min-width: 56px; }
+.paint-layer em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--value); font-size: 12px; }
+
+.paint-layer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 12px 16px 16px;
+  background: rgb(255 255 255 / 0.025);
+  border-top: 1px solid var(--line);
+}
+.paint-layer-panel > h4 { font-weight: 400; font-size: 13px; color: var(--ink); }
+.paint-layer-panel > .buttons { margin-top: 0; }

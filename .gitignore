@@ -1,6 +1,11 @@
 /target
+/work/
+/apps/studio-window/stage/
 **/build/
 .studio/
+/.cargo/config.toml
 node_modules/
-ui/dist/
+apps/studio-window/ui/dist/
 *.log
+__pycache__/
+/.cargo/config.toml

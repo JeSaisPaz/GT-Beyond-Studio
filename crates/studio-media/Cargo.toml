@@ -1,0 +1,24 @@
+[package]
+name = "studio-media"
+description = "GT Beyond Studio pictures, game picture catalogue and sounds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+audrey = { version = "0.3", default-features = false, features = ["flac", "ogg_vorbis", "wav"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "tga"] }
+hound = "3.5"
+nanomp3 = "0.2"
+resvg = { version = "0.45.1", default-features = false }
+roxmltree = "0.20"
+serde = { version = "1", features = ["derive"] }
+tiny-skia = "0.11"
+toml_edit = { version = "0.25", features = ["serde"] }
+usvg = { version = "0.45.1", default-features = false }
+vorbis-enc = "0.1.2"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

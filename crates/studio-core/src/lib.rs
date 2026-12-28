@@ -1,53 +1,120 @@
-//! `studio-core` — GT Beyond Studio core: the project on disk and the one set of operations.
+//! The project folder of GT Beyond Studio, its files, and the one way to change them.
 //!
-//! Design: `docs/plans/2026-12-26-studio.md` §4. Spec: `docs/obsidian/30 - Operations.md`.
-//! Every change to a project is a named operation with typed arguments ([`Op`]), applied by
-//! [`op::apply`] — the window, the command line and the MCP server all call this one function.
+//! `docs/obsidian/30 - Operations.md` is the contract. [`history::commit`] is the only function that changes a project:
+//! whoever wants to change files hands [`Change`]s to it and gets undo for them.
 
 pub mod car;
-pub mod journal;
-pub mod op;
+pub mod files;
+pub mod history;
+pub mod kit;
 pub mod project;
+pub mod set;
 
-pub use gtmod::json::Diagnostic;
-pub use op::{apply, parse_op, CarField, Op, OpSuccess};
+use serde::{Deserialize, Serialize};
 
-/// Exit codes as `gtmod`: 0 ok, 1 operation/check failure, 2 usage or internal.
-pub const EXIT_OK: i32 = 0;
-pub const EXIT_FAILED: i32 = 1;
-pub const EXIT_USAGE: i32 = 2;
+/// Wrong use: an unknown command, a missing or mistyped field.
+pub const E_USAGE: &str = "E_USAGE";
+pub const E_IO: &str = "E_IO";
+/// A path that leaves the project or that a mod cannot have.
+pub const E_PATH: &str = "E_PATH";
+pub const E_MISSING: &str = "E_MISSING";
+pub const E_EXISTS: &str = "E_EXISTS";
+pub const E_TOML: &str = "E_TOML";
+pub const E_VALUE: &str = "E_VALUE";
 
-pub const E_INTERNAL: &str = "E_INTERNAL";
-pub const E_NOT_IMPLEMENTED: &str = "E_NOT_IMPLEMENTED";
+pub type Result<T> = std::result::Result<T, Problem>;
 
-/// JSON response shape shared by every command (design §5: JSON on stdout, exit 0/1/2 as `gtmod`).
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct Response {
-    pub ok: bool,
-    pub command: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub op: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub files: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub diagnostics: Vec<Diagnostic>,
+/// Something wrong, in one sentence for people, and where. The crates of the areas have structs of the same shape.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Problem {
+    /// Stable; the window looks for a text `problem.<code>` in the user's language.
+    pub code: String,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// From 1, as `column`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<u32>,
+    /// The value it is about, dotted: `wheels.fl.radius`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// `error` or `warning`; absent = error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<String>,
 }
 
-pub fn to_json(response: &Response) -> String {
-    let mut s = serde_json::to_string(response).unwrap_or_else(|_| "{\"ok\":false}".to_string());
-    s.push('\n');
-    s
+impl Problem {
+    pub fn new(code: &str, message: impl Into<String>) -> Self {
+        Problem { code: code.into(), message: message.into(), ..Default::default() }
+    }
+
+    pub fn io(what: impl std::fmt::Display, error: impl std::fmt::Display) -> Self {
+        Self::new(E_IO, format!("{what}: {error}"))
+    }
+
+    pub fn at(mut self, file: impl Into<String>) -> Self {
+        self.file = Some(file.into());
+        self
+    }
+
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    pub fn warning(mut self) -> Self {
+        self.severity = Some("warning".into());
+        self
+    }
+
+    pub fn is_warning(&self) -> bool {
+        self.severity.as_deref() == Some("warning")
+    }
 }
 
-pub fn internal(error: impl std::fmt::Display) -> Diagnostic {
-    Diagnostic::simple(E_INTERNAL, error.to_string())
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
 }
 
-/// Write a file atomically: temp file in the same directory, then rename. A crash never leaves a
-/// half-written project file (spec: `docs/obsidian/30 - Operations.md`).
-pub fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> Result<(), Diagnostic> {
-    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
-    std::fs::write(&tmp, bytes).map_err(internal)?;
-    std::fs::rename(&tmp, path).map_err(internal)?;
-    Ok(())
+impl std::error::Error for Problem {}
+
+/// `?` in a function that may find several.
+impl From<Problem> for Vec<Problem> {
+    fn from(one: Problem) -> Self {
+        vec![one]
+    }
+}
+
+impl From<gtcore::CoreError> for Problem {
+    fn from(e: gtcore::CoreError) -> Self {
+        Problem::new(&e.code, e.message)
+    }
+}
+
+impl From<gtmod::json::Diagnostic> for Problem {
+    fn from(d: gtmod::json::Diagnostic) -> Self {
+        Problem { file: d.file, line: d.line, column: d.col, key: d.key, ..Problem::new(&d.code, d.message) }
+    }
+}
+
+/// The new content of one file of the project; `None` takes the file out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// Relative to the project, with `/`.
+    pub file: String,
+    pub content: Option<Vec<u8>>,
+}
+
+impl Change {
+    pub fn put(file: impl Into<String>, content: impl Into<Vec<u8>>) -> Self {
+        Change { file: file.into(), content: Some(content.into()) }
+    }
+
+    pub fn remove(file: impl Into<String>) -> Self {
+        Change { file: file.into(), content: None }
+    }
 }

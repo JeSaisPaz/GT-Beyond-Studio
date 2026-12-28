@@ -1,0 +1,45 @@
+[package]
+name = "studio-import"
+description = "Every file of a stranger (model, picture, sound) is read here, by a locked-in helper process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+base64 = "0.22"
+glam = "0.30"
+# Both are what `gtmod build` draws a mod's SVG pictures with.
+gtcore.workspace = true
+hdart.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tga"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+studio-media = { path = "../studio-media" }
+studio-psp = { path = "../studio-psp" }
+ufbx = "0.11"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+hound = "3.5"
+# What `import` writes is what the mesh tools read.
+studio-mesh = { path = "../studio-mesh" }
+
+# The tests start this very program as the helper, so they bring their own `main`.
+[[test]]
+name = "import"
+harness = false

@@ -1,0 +1,15 @@
+[package]
+name = "studio-data"
+description = "GT Beyond Studio data area: catalogue of the game's cars, data/cars.toml and the mod's data script"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml_edit = "0.25"
+
+[dev-dependencies]
+# gtmod is used by the acceptance test: the generated data script must pass `gtmod build`.
+gtmod.workspace = true
