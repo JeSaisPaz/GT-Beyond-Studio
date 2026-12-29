@@ -57,7 +57,7 @@ pub enum Do {
         side: Option<u32>,
     },
     /// The game's own pictures, the newest first: those that were on the screen in any game started with `start_game`. The
-    /// names say nothing; `game_picture_image` shows one, `picture_at` tells which one is at a place of the screen.
+    /// names say nothing; `game_picture_image` shows one, `find_picture` and `picture_at` tell which are at a place of the screen.
     GamePictures {
         /// Part of a key.
         search: Option<String>,
@@ -75,7 +75,8 @@ pub enum Do {
     },
     /// Replace one of the game's pictures with a file on this PC, fitted to its shape.
     GamePictureReplace {
-        /// Key from the game's list, or its palette key (`p-...`).
+        /// The `name` that `find_picture` and `picture_at` give; or the key from the game's list, or its palette key (`p-...`),
+        /// without its size for all sizes of a car's paint.
         key: String,
         source: PathBuf,
         /// crop fills the shape and cuts the rest; contain keeps it all (absent = crop).
@@ -189,9 +190,10 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
         }
         Do::GamePictureReplace { key, source, fit } => {
             let project = studio.project()?;
+            let size = studio_media::replacement_size(&studio.game_pictures(), &key).map_err(|p| vec![media::problem(p)])?;
             let (source_name, bytes) = media::source(&source)?;
             let media = ReplaceMedia::Picture(PictureReplace {
-                key: key.clone(), source_name, bytes,
+                key: key.clone(), source_name, bytes, size,
                 fit: media::fit(fit.as_deref().unwrap_or("crop"))?,
             });
             let changes = studio_media::replace(&project, &media, Limits::default(), &media::readers())

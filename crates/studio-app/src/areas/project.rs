@@ -115,7 +115,7 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
                     }
                 }
             }
-            let wrong: Vec<Problem> = studio.check_file(&file, &text).into_iter().filter(|p| !p.is_warning()).collect();
+            let wrong: Vec<Problem> = studio.check_file(&file, &text).into_iter().filter(Problem::is_error).collect();
             // A file that was wrong before can be mended value by value.
             if !wrong.is_empty() && wrong.len() >= studio.check_file(&file, &old).len().max(1) {
                 return Err(wrong);

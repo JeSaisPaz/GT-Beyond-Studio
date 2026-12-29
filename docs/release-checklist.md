@@ -19,7 +19,7 @@ export CARGO_BUILD_JOBS=4 JOBS=4
 tools/release/release.sh --gt-source /path/to/GT-PSP-Decomp --out /path/to/output
 ```
 
-While the `v0.4.0` tag of GT-PSP-Decomp does not exist yet, add `--local-patch`: it builds from the
+While the tag of GT-PSP-Decomp that the Studio needs next does not exist yet, add `--local-patch`: it builds from the
 checkout's git-ignored `.cargo/config.toml` `[patch]` paths (whose folders are mounted read-only in
 the Ubuntu container), with `--gt-source` pointing at that same checkout. Once the tag is published,
 bump the pin in `Cargo.toml` and drop `--local-patch`; nothing else changes. The lock file is

@@ -6,6 +6,7 @@
 pub mod areas;
 pub mod build;
 pub mod game;
+mod letters;
 mod settings;
 
 use std::any::{Any, TypeId};

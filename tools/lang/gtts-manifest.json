@@ -1,7 +1,7 @@
 {
   "schema": "gtts.api.v1",
   "name": "gtts",
-  "apiVersion": "1.3.0",
+  "apiVersion": "1.5.0",
   "apiRange": "^1",
   "nativeTable": "gtts",
   "generatedBy": "tools/gtts/lib/gen.mjs",
@@ -369,7 +369,7 @@
         {
           "name": "CarChangePayload",
           "kind": "interface",
-          "doc": "car_change: the player sits in another car of the garage.",
+          "doc": "car_change: the player sits in another car of the garage, or in the same car of another colour.",
           "fields": [
             {
               "name": "kind",
@@ -382,6 +382,12 @@
               "type": "string",
               "readonly": true,
               "doc": "The car's label."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "doc": "Its colour, a number as in gtts:cars colours(). Since 1.4.0."
             }
           ]
         },
@@ -1143,6 +1149,12 @@
               "type": "string",
               "readonly": true,
               "doc": "The car's label."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "doc": "The colour the item names for it, a number as in gtts:cars colours(); 0 where it names none. Since 1.5.0."
             }
           ]
         },
@@ -1769,6 +1781,26 @@
           ]
         },
         {
+          "name": "ListedCar",
+          "kind": "interface",
+          "doc": "A car of a CarsItem in one of its colours. Since 1.5.0.",
+          "fields": [
+            {
+              "name": "carId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Label of the car, for example \"s2000_99\"."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "The car's colour, a number as in gtts:cars colours(); 0 for its first, which a car without that colour shows too."
+            }
+          ]
+        },
+        {
           "name": "CarsItem",
           "kind": "interface",
           "doc": "Cars with the game's own pictures, five in a row. The bottom line names the chosen one.",
@@ -1816,9 +1848,9 @@
             },
             {
               "name": "cars",
-              "type": "string[]",
+              "type": "(string | ListedCar)[]",
               "readonly": true,
-              "doc": "At most 500 labels of cars."
+              "doc": "At most 500 cars: a label shows the car in its first colour. A ListedCar says the colour; since 1.5.0."
             },
             {
               "name": "onPress",
@@ -1863,6 +1895,13 @@
               "readonly": true,
               "optional": true,
               "doc": "The height of its letters, 6 to 64; 16 without it."
+            },
+            {
+              "name": "width",
+              "type": "float",
+              "readonly": true,
+              "optional": true,
+              "doc": "The room it has, 1 to 480: a longer text is narrowed to it. Since 1.4.0."
             },
             {
               "name": "colour",
@@ -2278,6 +2317,13 @@
               "doc": "A picture of the mod drawn over the map at the place while it is chosen."
             },
             {
+              "name": "draw",
+              "type": "Shape[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "At most 16 shapes drawn over all else while the place is chosen, in dots of the whole screen, such as its name in a bubble. Since 1.4.0."
+            },
+            {
               "name": "help",
               "type": "string",
               "readonly": true,
@@ -2351,6 +2397,20 @@
               "doc": "A picture of the mod drawn over the whole screen, 480x272 dots."
             },
             {
+              "name": "draw",
+              "type": "Shape[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "At most 64 shapes over the picture and under the places, the first at the back, in dots of the whole screen. Since 1.4.0."
+            },
+            {
+              "name": "frame",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "false leaves out the bars at the top and the foot with the title, the bottom line and the button back, so that the whole screen is the map's own; the button for back on the pad still works. Since 1.4.0."
+            },
+            {
               "name": "places",
               "type": "MapPlace[]",
               "readonly": true,
@@ -2368,6 +2428,13 @@
               "type": "(event: MapEvent) => void",
               "readonly": true,
               "doc": "Called when a place is pressed."
+            },
+            {
+              "name": "onChoose",
+              "type": "(event: MapEvent) => void",
+              "readonly": true,
+              "optional": true,
+              "doc": "Called when the player chooses another place, by the arrows or the mouse. Since 1.4.0."
             }
           ]
         },
@@ -2504,6 +2571,62 @@
           "doc": "One item of a page."
         },
         {
+          "name": "PageCar",
+          "kind": "interface",
+          "doc": "A car on the game's own car stage, turning as in the dealership. It stands over the page's background, or a map's picture, and under all else. Since 1.4.0.",
+          "fields": [
+            {
+              "name": "carId",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "Label of the car, for example \"s2000_99\". openPage() needs it; in updatePage() an empty text takes the car away."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "The car's colour, 0 for its first, which a car without that colour shows too. Another car comes in its first colour unless one is named."
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "A small line at the lower left of the car's box, at most 64 bytes."
+            },
+            {
+              "name": "x",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "Where the box the car stands in begins, in dots of the game's screen of 480x272. The four numbers of the box go together; without them the car has all the room between the page's top and bottom lines."
+            },
+            {
+              "name": "y",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "As x, from the top."
+            },
+            {
+              "name": "width",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "How wide the box is, 120 to 480."
+            },
+            {
+              "name": "height",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "How tall the box is, 60 to 272."
+            }
+          ]
+        },
+        {
           "name": "PageSpec",
           "kind": "interface",
           "doc": "A page of the mod over the game's menu.",
@@ -2527,6 +2650,13 @@
               "readonly": true,
               "optional": true,
               "doc": "\"dark\", which it is without one, \"menu\" for the picture of the main menu, or a picture of the mod; those two are darkened."
+            },
+            {
+              "name": "car",
+              "type": "PageCar",
+              "readonly": true,
+              "optional": true,
+              "doc": "A car that turns on the page. Since 1.4.0."
             },
             {
               "name": "items",
@@ -2731,7 +2861,7 @@
             },
             {
               "name": "cars",
-              "type": "string[]",
+              "type": "(string | ListedCar)[]",
               "readonly": true,
               "optional": true,
               "doc": "All cars anew."
@@ -2746,6 +2876,13 @@
             {
               "name": "onPress",
               "type": "((event: ItemEvent) => void) | ((event: RowEvent) => void) | ((event: CarEvent) => void) | ((event: IconEvent) => void) | ((event: MapEvent) => void) | ((event: RowCardEvent) => void)",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "onChoose",
+              "type": "(event: MapEvent) => void",
               "readonly": true,
               "optional": true,
               "doc": "As in the item."
@@ -2781,6 +2918,13 @@
             {
               "name": "places",
               "type": "MapPlace[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "frame",
+              "type": "boolean",
               "readonly": true,
               "optional": true,
               "doc": "As in the item."
@@ -2826,6 +2970,13 @@
               "readonly": true,
               "optional": true,
               "doc": "As in PageSpec."
+            },
+            {
+              "name": "car",
+              "type": "PageCar",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in PageSpec; what it does not name stays."
             },
             {
               "name": "items",
@@ -3309,6 +3460,12 @@
               "type": "string",
               "readonly": true,
               "doc": "Display name from the loaded car record; empty string when unavailable."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "doc": "Its colour, a number as in colours(); 0 while there is no current car. Since 1.4.0."
             }
           ]
         },
@@ -3713,7 +3870,7 @@
         {
           "name": "currentCar",
           "summary": "Read the car the player drives.",
-          "description": "Returns the car id and display name of the car the player drives. Both are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.",
+          "description": "Returns the car id, display name and colour of the car the player drives. Id and name are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.",
           "path": "live",
           "params": [],
           "returns": {
@@ -3730,13 +3887,19 @@
         {
           "name": "selectCar",
           "summary": "Select a car of the garage as the car driven.",
-          "description": "Makes carId the car the player drives in the next race of Single Player. The car must be in the garage; of one owned in several colours the first is taken, unless it is the current car already.",
+          "description": "Makes carId the car the player drives in the next race of Single Player. The car must be in the garage, in the colour given; without a colour the current car stays as it is, and of another one owned in several colours the first is taken.",
           "path": "live",
           "params": [
             {
               "name": "carId",
               "type": "string",
               "doc": "Car id currently in the garage."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "optional": true,
+              "doc": "Which colour of it, a number as in colours(). Since 1.4.0."
             }
           ],
           "returns": {
@@ -3747,6 +3910,7 @@
           "errors": [
             "invalid_car_id",
             "unknown_car",
+            "invalid_colour",
             "car_not_in_garage",
             "unavailable"
           ],

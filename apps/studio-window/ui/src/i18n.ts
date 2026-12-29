@@ -36,7 +36,9 @@ export const has = (key: string): boolean => key in table;
  * where they name a file or a value. */
 export function problemText(p: { code: string; message: string; file?: string; key?: string }): string {
   if (lang === "en" || !has(`problem.${p.code}`)) return p.message;
-  return t(`problem.${p.code}`) + (p.file || p.key ? ` ${p.message}` : "");
+  // A text may name the versions the Studio's words hold, in their order: {0}, {1}.
+  const versions = Object.fromEntries((p.message.match(/\d+\.\d+\.\d+/g) ?? []).entries());
+  return t(`problem.${p.code}`, versions) + (p.file || p.key ? ` ${p.message}` : "");
 }
 
 /** A number as people of this language write it, with at most `digits` after the point. */

@@ -19,7 +19,7 @@ built on it.**
 | 11 | Sounds from a mod package | missing game feature | GT Beyond (§9) | game-side task + tests | M3 Sounds v1 inclusion |
 | 12 | `gt.car.v1` renderer | missing game feature | GT Beyond (§9) | game-side task + tests | M2 "drive" |
 | 13 | Cars above 837 (C8 lift), brands/dealers, hidden cars, modern lighting | missing game features | GT Beyond (§9) | plan tasks C8/C6 + new | M2/M4 car features |
-| 14 | Control extensions: reload mod, screenshot, picture-under-mouse | wired in the Studio (`game.rs`); the game's side is GT Beyond's lane testconn | GT Beyond | live test of `reload_game`, `screenshot`, `picture_at` | Test area |
+| 14 | Control extensions: reload mod, screenshot, picture-under-mouse | **solved** (GT Beyond 0.5.0): `reload_game`, `screenshot`, `picture_at` and `find_picture` over the test connection | - | `crates/studio-app/tests/find.rs`; `testconn.reload` of GT Beyond's live tests | - |
 | 15 | GTTS compiler runtime for the Studio product | **solved**: an installed Studio brings it in `kit/` (`crates/studio-core/src/kit.rs`): declarations, compiler, TypeScript, language server, Node | - | `doctor` says what is missing | - |
 | 16 | Editor completion | missing (no LSP) | Main (Studio) | build over GTTS compiler; source = API manifest (M1b T1) | M1b Script workspace |
 | 17 | C20 scan rewrite scope under the owner's new Workshop rule | **resolved round 6**: allow everything — asset formats, asset hashes AND the 71 game scripts; Main's narrower recommendation (scripts protected) recorded in decisions round 6 | owner re-approves at M4 security review | M4 rewrite + review | M4 publish |

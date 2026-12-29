@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use gtcore::launch::{build_launch_plan, GameFiles, LaunchPaths, ProfileConfig};
 use gtcore::settings::{ScreenMode, Settings as GameSettings};
-use gtcore::Manifest;
+use gtcore::{Manifest, API_VERSION};
 use serde::{Deserialize, Serialize};
 use studio_core::{files, Problem};
 
@@ -21,11 +21,16 @@ pub const E_NO_GAME: &str = "E_NO_GAME";
 /// The folder in the settings is another one.
 pub const E_NOT_THE_GAME: &str = "E_NOT_THE_GAME";
 pub const E_GAME_NOT_BUILT: &str = "E_GAME_NOT_BUILT";
+/// The game has another version of the gtts library than the Studio's mods are started with.
+pub const E_GAME_OLDER: &str = "E_GAME_OLDER";
+pub const E_GAME_NEWER: &str = "E_GAME_NEWER";
 pub const E_GAME_BUSY: &str = "E_GAME_BUSY";
 pub const E_GAME_START: &str = "E_GAME_START";
 pub const E_NO_GAME_RUNS: &str = "E_NO_GAME_RUNS";
 /// The game refused a command and said why.
 pub const E_GAME_SAID: &str = "E_GAME_SAID";
+/// The game lacks a command of a newer one.
+pub const E_GAME_OLD: &str = "E_GAME_OLD";
 pub const E_CONNECTION: &str = "E_CONNECTION";
 
 /// Its own preset: the player's presets and saves are never touched by a test.
@@ -34,6 +39,20 @@ const PRESET: &str = "studio";
 pub const PICTURES: &str = "game-pictures";
 const MAX_LINES: usize = 20_000;
 const MAX_LINE: usize = 4000;
+/// Each release of GT Beyond and the version of the gtts library its game has (`api/gtts-version.inc` of its tag), the
+/// newest last: the Studio is built with that one's crates. A game starts only mods of exactly its own library.
+const RELEASES: [(&str, &str); 10] = [
+    ("0.1.0", "1.0.0"),
+    ("0.1.1", "1.0.0"),
+    ("0.1.2", "1.0.0"),
+    ("0.2.0", "1.1.0"),
+    ("0.3.0", "1.2.0"),
+    ("0.3.1", "1.2.0"),
+    ("0.3.2", "1.2.1"),
+    ("0.4.0", "1.3.0"),
+    ("0.4.1", "1.4.0"),
+    ("0.5.0", "1.5.0"),
+];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Game {
@@ -120,6 +139,60 @@ impl Game {
     }
 }
 
+/// Says before a start what the game would say by ending at once (`runtime/mod/profile.cpp`): it has another library.
+/// A developer's program, and a build without `build.json`, are left to say so themselves.
+fn check_library(game: &Game) -> Result<(), Problem> {
+    let manifest = game.data.join("build").join("build.json");
+    if !game.program.starts_with(game.data.join("build")) {
+        return Ok(());
+    }
+    let built = fs::read(&manifest).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let Some(release) = built.as_ref().and_then(|built| built["version"].as_str()?.split(['+', '-']).next()) else {
+        return Ok(());
+    };
+    let (ours, _) = RELEASES[RELEASES.len() - 1];
+    let library = match RELEASES.iter().find(|(known, _)| *known == release) {
+        Some((_, library)) => Some(library.to_string()),
+        None => launched_library(&game.data, &manifest),
+    };
+    let newer = match library {
+        Some(library) if library == API_VERSION => return Ok(()),
+        Some(library) => numbers(&library, 3) > numbers(API_VERSION, 3),
+        // A later patch release may well have the same library; if not, the game says it.
+        None if numbers(release, 2) > numbers(ours, 2) => true,
+        None => return Ok(()),
+    };
+    let (code, what) = if newer {
+        (E_GAME_NEWER, "Update GT Beyond Studio, then test again.")
+    } else {
+        (E_GAME_OLDER, "Update GT Beyond, start it once, then test again.")
+    };
+    // The window takes the two versions out of this sentence for its other languages.
+    Err(Problem::new(code, format!("{what} Installed: GT Beyond {release}. This Studio tests with GT Beyond {ours}.")))
+}
+
+fn numbers(version: &str, most: usize) -> Vec<u32> {
+    version.split(['.', '+', '-']).take(most).map(|part| part.parse().unwrap_or(0)).collect()
+}
+
+/// The library of a release the Studio does not know: what the launcher named when it last started a game with this
+/// build. The Studio's own preset says only what the Studio has.
+fn launched_library(data: &Path, built: &Path) -> Option<String> {
+    let built = fs::metadata(built).ok()?.modified().ok()?;
+    let (_, newest) = fs::read_dir(data.join("profiles"))
+        .ok()?
+        .flatten()
+        .filter(|preset| preset.file_name() != PRESET)
+        .filter_map(|preset| {
+            let file = preset.path().join("profile.resolved.json");
+            Some((fs::metadata(&file).ok()?.modified().ok()?, file))
+        })
+        .filter(|(at, _)| *at >= built)
+        .max()?;
+    let profile: serde_json::Value = serde_json::from_slice(&fs::read(newest).ok()?).ok()?;
+    Some(profile["api_version"].as_str()?.to_string())
+}
+
 /// Where the Studio notes its running game, to find it again when it was itself ended in between.
 const NOTE: &str = "running-game.json";
 
@@ -179,6 +252,7 @@ pub struct State {
 /// Starts the game with the mod in `folder` and nothing else. It leaves the pictures it shows in
 /// `game-pictures` of `home`, the Studio's own folder.
 pub fn start(game: &Game, folder: &Path, home: &Path) -> Result<Running, Problem> {
+    check_library(game)?;
     let manifest = Manifest::load(std::path::absolute(folder).map_err(|e| Problem::io(folder.display(), e))?)?;
     let preset = game.data.join("profiles").join(PRESET);
     fs::create_dir_all(&preset).map_err(|e| Problem::io(preset.display(), e))?;
@@ -485,4 +559,14 @@ fn connect(name: &str) -> std::io::Result<(impl Read + Send + 'static, impl Writ
 fn connect(name: &str) -> std::io::Result<(impl Read + Send + 'static, impl Write + Send + 'static)> {
     let pipe = File::options().read(true).write(true).open(format!(r"\\.\pipe\{name}"))?;
     Ok((pipe.try_clone()?, pipe))
+}
+
+#[cfg(test)]
+mod library_tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_release_listed_has_the_library_of_the_crates() {
+        assert_eq!(RELEASES[RELEASES.len() - 1].1, API_VERSION, "new crates: add their release of GT Beyond to RELEASES");
+    }
 }

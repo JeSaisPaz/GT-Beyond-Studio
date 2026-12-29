@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
 use serde_json::{json, Value};
 use studio_app::Studio;
@@ -37,6 +38,96 @@ impl Drop for Temp {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+#[test]
+fn the_check_warns_of_letters_the_games_font_has_not() {
+    let t = Temp::new("letters");
+    t.ok("add_car", json!({ "id": "fox", "name": "赛狐", "like": "s2000_99" }));
+    t.ok("add_championship", json!({ "id": "cup", "name": "车队杯" }));
+    t.ok("add_round", json!({ "championship": "cup", "course": "autumn_ps2", "laps": 3 }));
+    t.ok("add_page", json!({ "name": "main", "title": "Main" }));
+    t.ok("add_item", json!({ "page": "main", "kind": "button", "text": "车库" }));
+    fs::create_dir_all(t.mod_dir().join("texts")).unwrap();
+    // Japanese, accents and Greek are in the game's fonts.
+    fs::write(t.mod_dir().join("texts/en.json"), r#"{ "go": "出发！", "fine": "Écurie Ω\n東京", "unseen": "1\u202f000\u200b \ud83c\udfc1\ufe0f" }"#).unwrap();
+    // The game's page Mods shows name and author; the description only the launcher and the Workshop, as the page below.
+    for (key, value) in [("name", "车"), ("author", "车"), ("description", "车")] {
+        t.ok("set", json!({ "file": "mod.toml", "key": [key], "value": value }));
+    }
+    t.ok("set_page", json!({ "bio": "车" }));
+    let problems = t.ok("check", json!({}))["problems"].clone();
+    let mut found: Vec<(&str, &str, &str)> = problems.as_array().unwrap().iter().filter(|p| p["code"] == "W_LETTERS").map(|p| {
+        assert_eq!(p["severity"], "warning", "{p}");
+        (p["file"].as_str().unwrap(), p["key"].as_str().unwrap(), p["message"].as_str().unwrap().rsplit_once(": ").unwrap().1)
+    }).collect();
+    found.sort_unstable();
+    assert_eq!(found, [
+        ("cars/fox/car.toml", "car.name", "赛"),
+        ("championships/cup.toml", "name", "车 队"),
+        ("menus/main.toml", "items.0.text", "车 库"),
+        ("mod.toml", "author", "车"),
+        ("mod.toml", "name", "车"),
+        ("texts/en.json", "go", "发"),
+        ("texts/en.json", "unseen", "U+202F U+200B 🏁 U+FE0F"),
+    ], "{problems}");
+}
+
+#[test]
+fn a_game_of_another_library_is_not_started() {
+    let t = Temp::new("library");
+    let data = t.dir.join("data");
+    let at = |seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+    let write = |file: &str, text: &str, seconds: u64| {
+        let path = data.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        fs::File::options().write(true).open(path).unwrap().set_modified(at(seconds)).unwrap();
+    };
+    let built = |release: &str| {
+        let text = json!({ "version": format!("{release}+0123456789ab"), "executable": "game/gt_native", "elf": "EBOOT.dec.BIN" });
+        write("build/build.json", &text.to_string(), 2000);
+    };
+    let launched = |profile: &str, library: &str, seconds| {
+        write(&format!("profiles/{profile}/profile.resolved.json"), &json!({ "api_version": library }).to_string(), seconds);
+    };
+    // No program: a game that is let through fails to start, with E_GAME_START.
+    write("build/game/gt_native", "", 2000);
+    write("build/EBOOT.dec.BIN", "", 2000);
+    built("0.5.0");
+    t.ok("set_setting", json!({ "name": "game", "value": data }));
+    let start = || t.studio.call("start_game", json!({})).unwrap_err().remove(0);
+    let refused = |release: &str, code: &str| {
+        let problem = start();
+        assert_eq!(problem.code, code, "{release}: {problem:?}");
+        assert!(problem.message.contains(&format!("GT Beyond {release}.")) && problem.message.ends_with("GT Beyond 0.5.0."), "{problem:?}");
+    };
+
+    // The Studio's crates are GT Beyond 0.5.0's. A game takes its own library alone, so 0.4.1's 1.4.0 is too old as well.
+    for release in ["0.4.0", "0.4.1"] {
+        built(release);
+        refused(release, "E_GAME_OLDER");
+    }
+    // A later patch release may well have the same library; a later minor one is taken for another.
+    for release in ["0.5.0", "0.5.99"] {
+        built(release);
+        assert_eq!(start().code, "E_GAME_START", "{release}");
+    }
+    // The Studio's own tests leave a profile too: it says nothing about the game.
+    assert!(data.join("profiles/studio/profile.resolved.json").is_file());
+    built("9.0.0");
+    refused("9.0.0", "E_GAME_NEWER");
+
+    // Of a release the Studio does not know, the launcher's last game since the build says the library.
+    launched("default", gtcore::API_VERSION, 1000);
+    refused("9.0.0", "E_GAME_NEWER");
+    launched("default", gtcore::API_VERSION, 3000);
+    assert_eq!(start().code, "E_GAME_START");
+    built("0.5.99");
+    launched("mine", "1.99.0", 4000);
+    refused("0.5.99", "E_GAME_NEWER");
+    launched("mine", "1.0.0", 4000);
+    refused("0.5.99", "E_GAME_OLDER");
 }
 
 #[test]

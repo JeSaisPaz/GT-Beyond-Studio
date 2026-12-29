@@ -25,6 +25,7 @@ my-mod/
   data/cars.toml        changes of the game's own cars
   menus/<page>.toml
   championships/<id>.toml
+  page.toml  page/*.png the mod's page on the Workshop: bio, accent, videos, repository, shots; not in the mod
   pictures/  pictures/replace/<key>.png
   sounds/    sounds/replace/<name>.ogg
   media/                originals of pictures and sounds; not in the mod

@@ -40,8 +40,13 @@ Modern lighting: setting "Car lighting: Original / Modern", Original default for
 ## Pictures
 - Replacement of car paint, track, menu, logo pictures; build-side ground exists (`gtmod
   pictures.rs`, SVG→PNG).
-- Per-mod packs and click-to-find in the running game are **blocked on game-side** work (§9):
-  pack-per-mod reading, control extension "which picture is under the mouse" (feature matrix).
+- Per-mod packs came with GT Beyond 0.4.0 (`pictures/replace/`), click-to-find with 0.5.0. "Find in the game" in the
+  Pictures area runs `find_picture`: the next click in the window of the test game answers with the pictures at that place,
+  the topmost first, each with the `name` that `game_picture_replace` takes. `picture_at` says the same of a pixel, for an
+  assistant without a mouse. The game chooses the name (`runtime/app/picture_probe.hpp` of GT Beyond): the picture's own where
+  that stays, its palette's where the rest of its texture is leftover memory, and the palette without a size for a car's
+  paint. Texts, films, copies of the screen, pictures without a lasting name and mods' own cars cannot be replaced; `why`
+  says which.
 
 ## Car ids
 Workshop assigns blocks above 837 at first publish (owner decision round 2); local base id declared

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/gtstudio", "apps/studio-window", "crates/studio-core", "crates/studio-lang", "crates/studio-menus", "crates/studio-git", "crates/studio-blender", "crates/studio-champ", "crates/studio-debug", "crates/studio-render", "crates/studio-car"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "LicenseRef-MITNC-1.0"
 rust-version = "1.99"
@@ -11,13 +11,12 @@ rust-version = "1.99"
 # Shared code of GT Beyond, pinned to a release tag. This is the one place to change it. A newer checkout on this
 # machine goes into the git-ignored .cargo/config.toml as a [patch].
 [workspace.dependencies]
-# gtcar and workshop-client come with GT Beyond 0.4.0: until that is tagged only a [patch] has them.
-gtcar = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.4.0" }
-workshop-client = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.4.0" }
-hdart = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.4.0" }
-gtcore = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.4.0" }
-gtmod = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.4.0" }
-gtts-vm = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.4.0" }
+gtcar = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.5.0" }
+workshop-client = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.5.0" }
+hdart = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.5.0" }
+gtcore = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.5.0" }
+gtmod = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.5.0" }
+gtts-vm = { git = "https://github.com/JeSaisPaz/GT-PSP-Decomp", tag = "v0.5.0" }
 
 [profile.dev.package.sha2]
 opt-level = 3

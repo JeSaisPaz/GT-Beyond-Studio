@@ -43,6 +43,23 @@ fn contain_preserves_aspect_and_pads_with_transparency() {
     assert_eq!(&decoded.rgba[(32 * 64 + 32) * 4..(32 * 64 + 32) * 4 + 4][3..], &[255]);
 }
 
+/// A phone stores the photo as its sensor lies and says beside it which way is up.
+#[test]
+fn a_jpeg_stands_as_its_camera_says() {
+    let lying = image::RgbImage::from_fn(32, 16, |x, _| image::Rgb(if x < 16 { [220, 20, 20] } else { [20, 20, 220] }));
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95).encode_image(&lying).unwrap();
+    // EXIF with one entry, the orientation: 6, a quarter turn to the right.
+    let mut exif = b"\xff\xe1\x00\x22Exif\0\0MM\0*\0\0\0\x08\0\x01".to_vec();
+    exif.extend_from_slice(b"\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0");
+    jpeg.splice(2..2, exif);
+
+    let standing = decode_picture(&jpeg, Limits::default()).unwrap();
+    assert_eq!((standing.width, standing.height), (16, 32));
+    let pixel = |y: usize| &standing.rgba[(y * 16 + 8) * 4..][..3];
+    assert!(pixel(4)[0] > 180 && pixel(27)[2] > 180, "{:?} {:?}", pixel(4), pixel(27));
+}
+
 #[test]
 fn reads_jpeg_tga_and_svg() {
     let image = source(32, 16);

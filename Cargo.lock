@@ -1478,8 +1478,8 @@ dependencies = [
 
 [[package]]
 name = "gtcar"
-version = "0.4.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.4.0#d32e90718403fced07c52d6e2d6bbd6627455753"
+version = "0.5.0"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.5.0#5bc0cb2ab5d9ca2dc23b06605ccd47a31993dd7c"
 dependencies = [
  "bevy_mikktspace",
  "crc32fast",
@@ -1488,8 +1488,8 @@ dependencies = [
 
 [[package]]
 name = "gtcore"
-version = "0.4.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.4.0#d32e90718403fced07c52d6e2d6bbd6627455753"
+version = "0.5.0"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.5.0#5bc0cb2ab5d9ca2dc23b06605ccd47a31993dd7c"
 dependencies = [
  "aes",
  "cbc",
@@ -1561,8 +1561,8 @@ dependencies = [
 
 [[package]]
 name = "gtmod"
-version = "0.4.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.4.0#d32e90718403fced07c52d6e2d6bbd6627455753"
+version = "0.5.0"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.5.0#5bc0cb2ab5d9ca2dc23b06605ccd47a31993dd7c"
 dependencies = [
  "getrandom 0.4.4",
  "gtcore",
@@ -1578,7 +1578,7 @@ dependencies = [
 
 [[package]]
 name = "gtstudio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rmcp",
  "serde_json",
@@ -1590,8 +1590,8 @@ dependencies = [
 
 [[package]]
 name = "gtts-vm"
-version = "0.4.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.4.0#d32e90718403fced07c52d6e2d6bbd6627455753"
+version = "0.5.0"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.5.0#5bc0cb2ab5d9ca2dc23b06605ccd47a31993dd7c"
 
 [[package]]
 name = "hashbrown"
@@ -1618,8 +1618,8 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hdart"
-version = "0.4.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.4.0#d32e90718403fced07c52d6e2d6bbd6627455753"
+version = "0.5.0"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.5.0#5bc0cb2ab5d9ca2dc23b06605ccd47a31993dd7c"
 dependencies = [
  "resvg",
 ]
@@ -3870,7 +3870,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "studio-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "dirs",
@@ -3902,7 +3902,7 @@ dependencies = [
 
 [[package]]
 name = "studio-blender"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3910,7 +3910,7 @@ dependencies = [
 
 [[package]]
 name = "studio-car"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcdec_rs",
  "gtcar",
@@ -3928,7 +3928,7 @@ dependencies = [
 
 [[package]]
 name = "studio-champ"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3937,7 +3937,7 @@ dependencies = [
 
 [[package]]
 name = "studio-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gtcore",
  "gtmod",
@@ -3948,7 +3948,7 @@ dependencies = [
 
 [[package]]
 name = "studio-data"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gtmod",
  "serde",
@@ -3957,7 +3957,7 @@ dependencies = [
 
 [[package]]
 name = "studio-debug"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gtts-vm",
  "libc",
@@ -3967,14 +3967,14 @@ dependencies = [
 
 [[package]]
 name = "studio-git"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "studio-import"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "glam",
@@ -3994,7 +3994,7 @@ dependencies = [
 
 [[package]]
 name = "studio-lang"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4002,7 +4002,7 @@ dependencies = [
 
 [[package]]
 name = "studio-media"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "audrey",
  "hound",
@@ -4021,7 +4021,7 @@ dependencies = [
 
 [[package]]
 name = "studio-menus"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4038,7 +4038,7 @@ dependencies = [
 
 [[package]]
 name = "studio-paint"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fontdue",
  "image",
@@ -4050,7 +4050,7 @@ dependencies = [
 
 [[package]]
 name = "studio-psp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "gtcore",
@@ -4061,7 +4061,7 @@ dependencies = [
 
 [[package]]
 name = "studio-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gltf",
  "image",
@@ -4072,7 +4072,7 @@ dependencies = [
 
 [[package]]
 name = "studio-window"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rfd",
  "serde",
@@ -5737,8 +5737,8 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workshop-client"
-version = "0.4.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.4.0#d32e90718403fced07c52d6e2d6bbd6627455753"
+version = "0.5.0"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.5.0#5bc0cb2ab5d9ca2dc23b06605ccd47a31993dd7c"
 dependencies = [
  "gtcore",
  "rustls",

@@ -37,7 +37,8 @@ pub fn all() -> Vec<Area> {
             .reads(&["championship_list", "championship_cars", "championship_courses", "championship_course_picture"])
             .builds(champ::build),
         Area::new("test", test::run).reads(&[
-            "find_game", "start_game", "stop_game", "game_state", "reload_game", "screenshot", "picture_at", "game_command",
+            "find_game", "start_game", "stop_game", "game_state", "reload_game", "screenshot", "picture_at", "find_picture",
+            "find_picture_stop", "game_command",
         ]),
         Area::new("scripts", scripts::run).reads(&[
             "lang_errors", "lang_complete", "lang_hover", "lang_signature", "lang_definition", "lang_reload",
@@ -45,9 +46,11 @@ pub fn all() -> Vec<Area> {
             "debug_fire", "debug_stop", "debug_state", "debug_values", "version_list", "version_save", "version_diff",
             "version_blame", "version_file",
         ]),
-        Area::new("publish", publish::run).reads(&[
-            "publish_info", "publish_check", "publish", "publish_progress", "publish_cancel", "publish_state",
-            "workshop_sign_in", "workshop_sign_out",
-        ]),
+        Area::new("publish", publish::run)
+            .reads(&[
+                "publish_info", "publish_check", "publish", "update_page", "publish_progress", "publish_cancel", "publish_state",
+                "workshop_sign_in", "workshop_sign_out",
+            ])
+            .checks(publish::check),
     ]
 }

@@ -72,6 +72,11 @@ impl Problem {
     pub fn is_warning(&self) -> bool {
         self.severity.as_deref() == Some("warning")
     }
+
+    /// What makes a mod wrong; warnings and notes (`good`) do not.
+    pub fn is_error(&self) -> bool {
+        matches!(self.severity.as_deref(), None | Some("error"))
+    }
 }
 
 impl std::fmt::Display for Problem {

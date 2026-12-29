@@ -67,6 +67,8 @@ pub struct PictureReplace {
     pub key: String,
     pub source_name: String,
     pub bytes: Vec<u8>,
+    /// Of the game's picture (`replacement_size`).
+    pub size: (u32, u32),
     pub fit: Fit,
 }
 
@@ -308,7 +310,7 @@ fn settings_bytes(settings: &StoredSettings) -> Result<Vec<u8>, Problem> {
 
 fn picture_changes(project: &Path, target: MediaTarget, name: &str, source_name: &str, bytes: &[u8], options: PictureOptions, limits: Limits, replacement: bool, readers: &dyn Readers) -> Result<Vec<Change>, Problem> {
     check_component(name, if replacement { 100 } else { 32 }, !replacement)?;
-    if replacement { game_key_size(name)?; }
+    if replacement { check_game_key(name)?; }
     let prepared = readers.picture(bytes, &options, limits)?;
     let mut options = options;
     if !replacement && options.width == 0 && options.height == 0 {
@@ -432,7 +434,7 @@ pub fn add(project: &Path, media: &AddMedia, limits: Limits, readers: &dyn Reade
 pub fn replace(project: &Path, media: &ReplaceMedia, limits: Limits, readers: &dyn Readers) -> Result<Vec<Change>, Problem> {
     match media {
         ReplaceMedia::Picture(replace) => {
-            let (width, height) = game_key_size(&replace.key)?;
+            let (width, height) = replace.size;
             let options = PictureOptions { width, height, replacement: true, fit: replace.fit };
             picture_changes(project, MediaTarget::PictureReplacement { key: replace.key.clone() }, &replace.key, &replace.source_name, &replace.bytes, options, limits, true, readers)
         }
@@ -660,10 +662,10 @@ pub fn edit_picture(project: &Path, target: &MediaTarget, options: PictureOption
     let mut options = options;
     options.replacement = replacement;
     if replacement {
-        let MediaTarget::PictureReplacement { key } = target else { unreachable!() };
-        let (width, height) = game_key_size(key)?;
-        options.width = width;
-        options.height = height;
+        // Of the game's picture; the name need not tell it.
+        let SettingsKind::Picture { options: made, .. } = &stored.settings else { return Err(name_error()) };
+        options.width = made.width;
+        options.height = made.height;
     }
     let original = read_limited(&project.join(&stored.original), limits.max_input_bytes as u64)?;
     let prepared = readers.picture(&original, &options, limits)?;
@@ -726,7 +728,7 @@ pub fn remove(project: &Path, target: &MediaTarget) -> Result<Vec<Change>, Probl
 
     let candidates: Vec<String> = match target {
         MediaTarget::Picture { name } => { check_component(name, 32, true)?; vec![format!("pictures/{name}.png")] }
-        MediaTarget::PictureReplacement { key } => { game_key_size(key)?; vec![format!("pictures/replace/{key}.png")] }
+        MediaTarget::PictureReplacement { key } => { check_game_key(key)?; vec![format!("pictures/replace/{key}.png")] }
         MediaTarget::Sound { name } | MediaTarget::SoundReplacement { name } => {
             check_component(name, 100, false)?;
             let folder = if matches!(target, MediaTarget::Sound { .. }) { "sounds" } else { "sounds/replace" };
@@ -777,6 +779,29 @@ pub fn game_key_size(key: &str) -> Result<(u32, u32), Problem> {
     let (dimensions, id) = key.split_once('-').ok_or_else(invalid)?;
     if !hex(id, 16) { return Err(invalid()); }
     size(dimensions).ok_or_else(invalid)
+}
+
+/// Whether a replacement may have this name: that of a picture or of a palette. A palette's may lack the size, and one file
+/// then stands for all of them: a car's paint comes in several (GT Beyond, `find` in `runtime/ge/hdtex.hpp`).
+fn check_game_key(key: &str) -> Result<(), Problem> {
+    let any_size = key.starts_with("p-") && game_key_size(&format!("{key}-1x1")).is_ok();
+    if any_size { Ok(()) } else { game_key_size(key).map(|_| ()) }
+}
+
+/// The shape a replacement of this name is made for: the one in the name, else that of the largest picture with this
+/// palette among those the game has shown.
+pub fn replacement_size(dump: &Path, key: &str) -> Result<(u32, u32), Problem> {
+    if let Ok(size) = game_key_size(key) { return Ok(size); }
+    check_game_key(key)?;
+    read_game_list(dump)?.into_iter()
+        .filter(|(_, palette, ..)| palette.as_deref().and_then(without_size) == Some(key))
+        .map(|(.., width, height)| (width, height))
+        .max_by_key(|(width, height)| width * height)
+        .ok_or_else(|| Problem::new("E_GAME_PICTURES", "This picture of the game is not in the list yet. Let the game show it for a moment and try again."))
+}
+
+fn without_size(palette: &str) -> Option<&str> {
+    palette.rsplit_once('-').map(|(name, _)| name)
 }
 
 /// The game's sounds a mod may replace: those `gtts:sound` plays by name and the music groups
@@ -852,7 +877,7 @@ fn read_game_list(dump: &Path) -> Result<Vec<(String, Option<String>, u32, u32)>
 }
 
 fn replacement_picture_exists(project: &Path, key: &str, palette: Option<&str>) -> bool {
-    [Some(key), palette].into_iter().flatten()
+    [Some(key), palette, palette.and_then(without_size)].into_iter().flatten()
         .any(|name| project.join("pictures/replace").join(format!("{name}.png")).is_file())
 }
 

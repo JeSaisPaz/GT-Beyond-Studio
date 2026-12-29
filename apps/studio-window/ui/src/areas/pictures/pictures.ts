@@ -5,7 +5,7 @@ import type { App, Area, OpenArea, Tool, TreeNode } from "../../app.js";
 import type { Reply } from "../../bridge.js";
 import { fill, h, icon } from "../../dom.js";
 import { button, buttons, chooseField, fact, group, textField } from "../../fields.js";
-import { number, t } from "../../i18n.js";
+import { number, problemText, t } from "../../i18n.js";
 import { ThumbGrid, type GridItem } from "./grid.js";
 
 interface MediaTarget {
@@ -54,6 +54,17 @@ interface GamePicture {
   width: number;
   height: number;
   replaced: boolean;
+}
+
+/** A picture at the place that was clicked in the game (`find_picture`), the topmost first. */
+interface Found {
+  /** What a replacement is called; without it no mod can replace the picture, and `why` says so. */
+  name?: string;
+  why?: "text" | "made" | "mod" | "mod_car";
+  key: string;
+  palette?: string;
+  /** Of a mod's own picture: `<mod>/pictures/<name>.png`. */
+  file?: string;
 }
 
 interface Selection {
@@ -130,6 +141,9 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
   let wishFit: "crop" | "contain" = "crop";
   let shownKey = "";
   let searchBox: HTMLInputElement;
+  let clicked: Found[] = [];
+  /** By the key of the game's picture, what the game calls its replacement: the list does not tell. */
+  const names = new Map<string, string>();
 
   const thumbs = new Map<string, Promise<string | null>>();
   const mineDamaged = h("div.damaged");
@@ -471,7 +485,8 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
   }
 
   function replacementOf(row: GamePicture): { key: string; generated: string; entry?: MediaEntry } | null {
-    const candidates = [row.palette_key, row.key].filter((key): key is string => !!key);
+    const anySize = row.palette_key?.replace(/-\d+x\d+$/, "");
+    const candidates = [names.get(row.key), row.palette_key, anySize, row.key].filter((key): key is string => !!key);
     for (const key of candidates) {
       const entry = replacements.find((e) => e.target.key === key);
       if (entry) return { key, generated: entry.generated, entry };
@@ -481,6 +496,11 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
       if (app.project.files.some((f) => f.file === file)) return { key, generated: file };
     }
     return null;
+  }
+
+  /** The name under which this picture is replaced. */
+  function nameFor(row: GamePicture): string {
+    return replacementOf(row)?.key ?? names.get(row.key) ?? row.palette_key ?? row.key;
   }
 
   function drawGamePanel(key: string): void {
@@ -518,7 +538,8 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
       group(t("pictures.gamePicture"),
         fact(t("pictures.size"), `${row.width} × ${row.height}`),
         fact(t("pictures.replaced"), replaced ? t("pictures.yes") : t("pictures.no")),
-        h("p.note.small.selectable", {}, `${t("pictures.gameName")}: ${row.key}`)),
+        h("p.note.small.selectable", {}, `${t("pictures.gameName")}: ${nameFor(row)}`)),
+      foundGroup(`game/${row.key}`),
       group(t("pictures.fit"),
         replaced && !(entry?.original && entry?.settings)
           ? h("p.note", {}, t("pictures.noOriginal"))
@@ -584,7 +605,7 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
   async function replaceGame(row: GamePicture, source?: string): Promise<void> {
     const file = source ?? await app.choose({ kind: "file", title: t("pictures.replaceChoose"), types: IMAGE_TYPES });
     if (!file) return;
-    const key = replacementOf(row)?.key ?? row.palette_key ?? row.key;
+    const key = nameFor(row);
     const fit = replacementOf(row)?.entry?.detail.options?.fit ?? wishFit;
     await app.run("game_picture_replace", { key, source: file, fit });
   }
@@ -595,80 +616,90 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
     draw();
   }
 
-  async function pickInGame(): Promise<void> {
-    const shot = await app.ask<{ picture: string; data: string }>("screenshot");
+  /** What a found picture is here: `game/<key>` or `mine/<name>`; null when there is nothing to choose. */
+  function rowOf(found: Found): string | null {
+    const mine = /\/pictures\/(.+)\.png$/.exec(found.file ?? "")?.[1];
+    if (mine) return own.some((entry) => entry.target.name === mine) ? `mine/${mine}` : null;
+    if (!found.name) return null;
+    // Under its own name a picture is only itself; a palette's name is of all that share it.
+    const shared = found.name !== found.key && !!found.palette;
+    const row = game.find((one) => one.key === found.key) ?? game.find((one) => shared && one.palette_key === found.palette);
+    return row ? `game/${row.key}` : null;
+  }
+
+  function foundText(found: Found): string {
+    if (found.name) return found.name;
+    if (found.file && rowOf(found)) return found.file;
+    return t(["text", "mod", "mod_car"].includes(found.why ?? "") ? `pictures.found.${found.why}` : "pictures.found.made");
+  }
+
+  /** Has the running game wait for a click and chooses the topmost picture there that a mod can replace. */
+  async function findInGame(): Promise<void> {
     const dialog = h("dialog.picture-pick");
-    const close = button(t("close"), () => dialog.close());
-    if (!shot.ok || !shot.value) {
-      const message = shot.problems[0]?.code === "E_NO_GAME_RUNS" ? t("pictures.notRunning") : (shot.problems[0]?.message ?? t("pictures.notRunning"));
-      fill(dialog, h("h2", {}, icon("crosshair"), t("pictures.pick")), h("p.wrong", {}, message), buttons(close));
-    } else {
-      const image = h("img.pick-shot", { src: `data:image/png;base64,${shot.value.data}`, alt: t("pictures.pick"), draggable: "false" });
-      const said = h("p", { class: "note pick-said", role: "status" }, t("pictures.pickNote"));
-      image.addEventListener("click", (event: MouseEvent) => {
-        const rect = image.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const x = Math.max(0, Math.min(479, Math.floor(((event.clientX - rect.left) / rect.width) * 480)));
-        const y = Math.max(0, Math.min(271, Math.floor(((event.clientY - rect.top) / rect.height) * 272)));
-        void (async () => {
-          const reply = await app.ask<string>("picture_at", { x, y });
-          if (!reply.ok || reply.value === undefined) {
-            said.className = "wrong pick-said";
-            said.textContent = reply.problems[0]?.message ?? t("pictures.pickFailed");
-            return;
-          }
-          const text = String(reply.value);
-          if (text === "none") {
-            said.className = "note pick-said";
-            said.textContent = t("pictures.pickNone");
-            return;
-          }
-          if (text.startsWith("error:")) {
-            said.className = "wrong pick-said";
-            said.textContent = t("pictures.pickFailed");
-            return;
-          }
-          const key = /\bkey=([^\s]+)/.exec(text)?.[1];
-          const palette = /\bpalette=([^\s]+)/.exec(text)?.[1];
-          const file = /\bfile=(.+)$/.exec(text)?.[1]?.trim();
-          const ownName = file ? /\/pictures\/(.+)\.png$/.exec(file)?.[1] : undefined;
-          if (ownName) {
-            dialog.close();
-            active = "mine";
-            app.select("pictures", `mine/${ownName}`);
-            app.say(t("pictures.picked", { name: ownName }));
-            return;
-          }
-          if (!key && !palette) {
-            said.className = "wrong pick-said";
-            said.textContent = t("pictures.pickFailed");
-            return;
-          }
-          const all = await app.ask<GamePicture[]>("game_pictures", { search: "" });
-          const found = all.ok && all.value ? all.value.find((row) =>
-            row.key === key || (!!palette && row.palette_key === palette) || row.key === palette) : undefined;
-          if (!found) {
-            said.className = "wrong pick-said";
-            said.textContent = t("pictures.pickNotListed");
-            return;
-          }
-          search = "";
-          searchBox.value = "";
-          dialog.close();
-          active = "game";
-          game = all.value!;
-          gameLoaded = true;
-          gameError = "";
-          app.select("pictures", `game/${found.key}`);
-          app.say(t("pictures.picked", { name: found.name }));
-        })();
-      });
-      fill(dialog, h("h2", {}, icon("crosshair"), t("pictures.pick")), image, said, buttons(close));
-    }
-    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    const said = h("p", { role: "status" });
+    const again = button(t("pictures.findAgain"), () => void look(), { kind: "main", icon: "crosshair" });
+    let waits = false;
+    const tell = (text: string, waiting = false) => {
+      said.textContent = text;
+      again.hidden = waiting;
+    };
+    const look = async (): Promise<void> => {
+      tell(t("pictures.findNote"), true);
+      waits = true;
+      const reply = await app.ask<Found[]>("find_picture", { seconds: 600 });
+      waits = false;
+      if (!dialog.open) return;
+      if (!reply.ok || !reply.value) {
+        const problem = reply.problems[0];
+        return tell(problem?.code === "E_NO_GAME_RUNS" ? t("pictures.notRunning") : problem ? problemText(problem) : t("pictures.findFailed"));
+      }
+      const found = reply.value;
+      const wanted = found.find((one) => one.name || rowOf(one));
+      if (!wanted) return tell(found[0] ? foundText(found[0]) : t("pictures.findNone"));
+      // The game writes a picture into the list once it has stood still for a moment.
+      for (let n = 0; n < 6 && !rowOf(wanted); n++) {
+        if (n > 0) await new Promise((done) => window.setTimeout(done, 500));
+        search = searchBox.value = "";
+        token++;
+        take(await app.ask<GamePicture[]>("game_pictures", { search }));
+      }
+      const id = rowOf(wanted);
+      if (!dialog.open) return;
+      if (!id) {
+        draw();
+        return tell(t("pictures.findNotListed", { name: foundText(wanted) }));
+      }
+      clicked = found;
+      for (const one of found) {
+        const row = rowOf(one);
+        if (one.name && row) names.set(row.slice(5), one.name);
+      }
+      dialog.close();
+      app.select("pictures", id);
+      app.say(t("pictures.found", { name: foundText(wanted) }));
+      update();
+    };
+    fill(dialog, h("h2", {}, icon("crosshair"), t("pictures.find")), said, buttons(again, button(t("cancel"), () => dialog.close())));
+    dialog.addEventListener("close", () => {
+      if (waits) void app.ask("find_picture_stop");
+      dialog.remove();
+    }, { once: true });
     document.body.append(dialog);
-    dialog.addEventListener("close", () => dialog.remove(), { once: true });
     dialog.showModal();
+    await look();
+  }
+
+  /** The others at the place that was clicked, to choose one of them instead. */
+  function foundGroup(id: string): HTMLElement | null {
+    if (clicked.length < 2 || !clicked.some((one) => rowOf(one) === id)) return null;
+    return group(t("pictures.foundThere"), ...clicked.map((one) => {
+      const row = rowOf(one);
+      const image = h("img", { alt: "", draggable: "false" });
+      if (row) void thumb(row.startsWith("mine/") ? "mine" : "game", row.slice(5), 96).then((url) => { if (url) { image.src = url; image.classList.add("on"); } });
+      return h("button.found-row", {
+        type: "button", disabled: !row, "aria-current": row === id ? "true" : "false", onclick: () => app.select("pictures", row),
+      }, h("span.found-thumb", {}, row ? image : icon("triangle-alert")), h("span", {}, foundText(one)));
+    }));
   }
 
   dropped = (owner, paths) => {
@@ -677,7 +708,7 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
     const sel = read(owner.selected("pictures"));
     if (sel?.section === "game" && sel.id) {
       const row = game.find((one) => one.key === sel.id);
-      const key = row ? (replacementOf(row)?.key ?? row.palette_key ?? row.key) : sel.id;
+      const key = row ? nameFor(row) : sel.id;
       const mode = (row ? replacementOf(row)?.entry?.detail.options?.fit : undefined) ?? (row ? wishFit : "crop");
       void owner.run("game_picture_replace", { key, source: images[0], fit: mode });
       return;
@@ -710,7 +741,7 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
     tools(): Tool[] {
       return [
         { id: "add", icon: "plus", label: t("pictures.add"), run: () => void addOwn() },
-        { id: "pick", icon: "crosshair", label: t("pictures.pick"), apart: true, run: () => void pickInGame() },
+        { id: "find", icon: "crosshair", label: t("pictures.find"), apart: true, run: () => void findInGame() },
         { id: "reload", icon: "refresh-cw", label: t("pictures.reload"), run: () => void reloadLook() },
       ];
     },

@@ -15,7 +15,7 @@ priorities P0–P4, including the owner-approved `gtts-vm` breakpoint API (P0, i
 |---|---|---|---|---|---|
 | Scripts | `gtmod` check/build, GTTS compiler, manifest api 1.2.0 | GTTS VM runs mods | editor completion (no LSP exists) | M0 spine + M1 editor | M0/M1 |
 | Car data | `gtts:data` (build path) declared; `gtmod data.rs` | record-level table patches at load | tuning-parts surface, table/form UI | M0 ops + M1 Data workspace | M0/M1 |
-| Pictures | `gtmod pictures.rs`: SVG→PNG at build, game reads PNG | game reads HD packs by hash | pack per mod; click-to-find needs control extension | game-side per-mod packs + control "which picture is under the mouse" | M2 (blocked on game) |
+| Pictures | `gtmod pictures.rs`: SVG→PNG at build, game reads PNG | game reads HD packs by hash | nothing: a mod brings its own pictures (0.4.0), `find_picture` takes a click in the test game (0.5.0) | GT Beyond 0.5.0 | M2 (done) |
 | Menus | `tools/gtts/page_layout.mjs`, `gtts:ui openPage` | main menu has multiple pages (0.3.0) | mouse placement editor, real-result preview wiring | M1 window + editor over page functions | M3 |
 | Championships | `gtts:career`, `gtts:gameplay` declared with examples | career scripts run | rounds/courses/opponents/prizes UI without programming | M3 editor over verified modules | M3 |
 | Sounds | `gtmod sounds.rs` build-side check | plays player's own files from data `music/` | **game cannot take sounds from a mod package** | game-side mod-sound reading (GT Beyond §9) | M3 (blocked on game) |

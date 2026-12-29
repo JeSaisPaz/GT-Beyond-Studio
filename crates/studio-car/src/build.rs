@@ -31,7 +31,7 @@ pub fn build_car(
     }
     let model = read_model(glb).map_err(|problem| vec![qualify(problem, id)])?;
     let problems = check_model(car, &model, None).into_iter().map(|problem| qualify(problem, id)).collect::<Vec<_>>();
-    if problems.iter().any(|problem| !problem.is_warning()) {
+    if problems.iter().any(|problem| problem.is_error()) {
         return Err(problems);
     }
     let mut warnings = problems;

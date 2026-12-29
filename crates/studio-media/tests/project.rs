@@ -1,6 +1,6 @@
 use image::ImageEncoder;
 use std::path::Path;
-use studio_media::{add, edit_picture, edit_sound, game_picture_images, game_picture_index, game_pictures, game_sounds, list, original_bytes, remove, rename, replace, AddMedia, Change, EngineLoad, EngineRecording, EngineSetAdd, Limits, MediaDetail, MediaTarget, PictureAdd, PictureOptions, PictureReplace, ReplaceMedia, SoundAdd, SoundOptions, SoundReplace, Fit, InProcess, SoundFormat};
+use studio_media::{add, edit_picture, edit_sound, game_picture_images, game_picture_index, game_pictures, game_sounds, list, original_bytes, replacement_size, remove, rename, replace, AddMedia, Change, EngineLoad, EngineRecording, EngineSetAdd, Limits, MediaDetail, MediaTarget, PictureAdd, PictureOptions, PictureReplace, ReplaceMedia, SoundAdd, SoundOptions, SoundReplace, Fit, InProcess, SoundFormat};
 
 fn png() -> Vec<u8> {
     let image = image::RgbaImage::from_pixel(32, 16, image::Rgba([20, 40, 60, 255]));
@@ -53,7 +53,7 @@ fn add_replace_list_and_remove_return_clean_change_lists() {
     apply(project, changes);
 
     let replacement = ReplaceMedia::Picture(PictureReplace {
-        key: "64x64-0123456789abcdef".into(), source_name: "author.png".into(), bytes: png(), fit: Fit::Crop,
+        key: "64x64-0123456789abcdef".into(), source_name: "author.png".into(), bytes: png(), size: (64, 64), fit: Fit::Crop,
     });
     apply(project, replace(project, &replacement, Limits::default(), &InProcess).unwrap());
     apply(project, add(project, &AddMedia::Sound(SoundAdd {
@@ -179,7 +179,7 @@ fn replacement_refits_to_its_key_shape_and_sound_edits_move_the_file() {
     let project = temp.path();
     let key = "64x64-0123456789abcdef";
     apply(project, replace(project, &ReplaceMedia::Picture(PictureReplace {
-        key: key.into(), source_name: "author.png".into(), bytes: png(), fit: Fit::Contain,
+        key: key.into(), source_name: "author.png".into(), bytes: png(), size: (64, 64), fit: Fit::Contain,
     }), Limits::default(), &InProcess).unwrap());
     let target = MediaTarget::PictureReplacement { key: key.into() };
     let changes = edit_picture(project, &target, PictureOptions { width: 0, height: 0, replacement: true, fit: Fit::Crop },
@@ -207,6 +207,38 @@ fn replacement_refits_to_its_key_shape_and_sound_edits_move_the_file() {
     let entry = listed.entries.iter().find(|e| e.target == target).unwrap();
     let MediaDetail::Sound { options, frames, .. } = &entry.detail else { panic!("no sound detail") };
     assert_eq!((options.start, options.end, *frames), (Some(1_000), Some(8_820), 7_820));
+}
+
+#[test]
+fn a_palette_without_a_size_replaces_every_size_of_a_paint() {
+    let temp = tempfile::tempdir().unwrap();
+    let (project, dump) = (temp.path(), temp.path().join("dump"));
+    std::fs::create_dir_all(&dump).unwrap();
+    let paint = "p-0123456789abcdef-00ff03";
+    let rows = [("64x64-0123456789abcdef", "64x64"), ("256x128-0123456789abcdef", "256x128"), ("32x16-0123456789abcdef", "32x16")];
+    let index: String = rows.iter().map(|(key, size)| format!("{key}\t{paint}-{size}\n")).collect();
+    std::fs::write(dump.join("pictures.tsv"), index + "512x512-0123456789abcdef\tp-0123456789abcdee-00ff03-512x512\n").unwrap();
+    assert_eq!(replacement_size(&dump, paint).unwrap(), (256, 128), "made for the largest");
+    assert_eq!(replacement_size(&dump, "8x8-0123456789abcdef").unwrap(), (8, 8));
+    assert_eq!(replacement_size(&dump, "p-0123456789abcdaa-00ff03").unwrap_err().code, "E_GAME_PICTURES");
+    for wrong in ["p-0123456789abcdef", "../p-0123456789abcdef-00ff03", "8x8"] {
+        assert_eq!(replacement_size(&dump, wrong).unwrap_err().code, "E_MEDIA_NAME", "{wrong}");
+    }
+
+    let target = MediaTarget::PictureReplacement { key: paint.into() };
+    apply(project, replace(project, &ReplaceMedia::Picture(PictureReplace {
+        key: paint.into(), source_name: "author.png".into(), bytes: png(), size: (256, 128), fit: Fit::Contain,
+    }), Limits::default(), &InProcess).unwrap());
+    assert!(project.join(format!("pictures/replace/{paint}.png")).is_file());
+    let shown = game_picture_index(&dump, project, "").unwrap();
+    assert_eq!(shown.iter().filter(|picture| picture.replaced).count(), 3, "all sizes, and not the other palette");
+    let options = PictureOptions { width: 0, height: 0, replacement: true, fit: Fit::Crop };
+    apply(project, edit_picture(project, &target, options, Limits::default(), &InProcess).unwrap());
+    let listed = list(project).unwrap();
+    let MediaDetail::Picture { options, .. } = &listed.entries[0].detail else { panic!("no detail") };
+    assert_eq!((options.width, options.height, options.fit), (256, 128, Fit::Crop));
+    apply(project, remove(project, &target).unwrap());
+    assert!(list(project).unwrap().entries.is_empty());
 }
 
 #[test]

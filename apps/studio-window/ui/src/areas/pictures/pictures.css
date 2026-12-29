@@ -47,9 +47,16 @@
 .selectable { user-select: text; overflow-wrap: anywhere; }
 .note.small { font-size: 12px; line-height: 16px; }
 
-dialog.picture-pick { width: min(720px, 94vw); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+dialog.picture-pick { width: min(460px, 94vw); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 dialog.picture-pick:not([open]) { display: none; }
 dialog.picture-pick h2 { display: flex; align-items: center; gap: 8px; }
-.pick-shot { display: block; width: 100%; aspect-ratio: 480 / 272; object-fit: fill; background: #000; border: 1px solid #000; border-radius: 4px; cursor: crosshair; }
-.pick-said { min-height: 20px; }
 dialog.picture-pick .buttons { justify-content: flex-end; }
+
+.found-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; color: var(--ink); text-align: left; background: var(--well); border-radius: 4px; }
+.found-row:not(:disabled):hover { background: #2b2f32; }
+.found-row[aria-current="true"] { background: #3a3f43; outline: 2px solid var(--chosen); outline-offset: -2px; }
+.found-row:disabled { color: var(--muted); opacity: 1; }
+.found-row > span:last-child { min-width: 0; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; }
+.found-thumb { flex: none; width: 48px; height: 36px; display: grid; place-items: center; overflow: hidden; }
+.found-thumb img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; opacity: 0; }
+.found-thumb img.on { opacity: 1; }

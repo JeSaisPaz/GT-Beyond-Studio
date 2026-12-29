@@ -11,7 +11,7 @@ use studio_core::{files, Problem};
 
 use files::Lock;
 
-use crate::{Answer, Studio};
+use crate::{letters, Answer, Studio};
 
 /// The author's files that are sources of something else, or only for the Studio.
 const NOT_IN_A_MOD: [&str; 8] = ["cars", "brands", "data", "menus", "championships", "media", "types", "models"];
@@ -76,10 +76,18 @@ fn stage(studio: &Studio, project: &Path) -> Result<Vec<Problem>, Vec<Problem>> 
     let all = files::list(project)?;
     let mut manifest = files::read_text(project, "mod.toml")?;
     let mut problems = Vec::new();
-    for entry in all.iter().filter(|e| e.file.ends_with(".toml")) {
-        problems.extend(studio.check_file(&entry.file, &files::read_text(project, &entry.file)?));
+    for entry in &all {
+        let toml = entry.file.ends_with(".toml");
+        if !toml && gtcore::texts::stem(&entry.file).is_none() {
+            continue;
+        }
+        let text = files::read_text(project, &entry.file)?;
+        if toml {
+            problems.extend(studio.check_file(&entry.file, &text));
+        }
+        problems.extend(letters::check(&entry.file, &text));
     }
-    let (warnings, errors): (Vec<_>, Vec<_>) = problems.into_iter().partition(Problem::is_warning);
+    let (errors, warnings): (Vec<_>, Vec<_>) = problems.into_iter().partition(Problem::is_error);
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -116,10 +124,14 @@ fn stage(studio: &Studio, project: &Path) -> Result<Vec<Problem>, Vec<Problem>> 
 
     let target = folder(project);
     let mut wanted: BTreeSet<String> = stage.files.keys().cloned().collect();
+    // The mod's page on the Workshop goes there by itself (see `areas::publish`). Without `page.toml` a folder `page/`
+    // is the mod's own, as for `gtmod pack`.
+    let page = all.iter().any(|entry| entry.file.eq_ignore_ascii_case("page.toml"));
     for entry in &all {
         let first = entry.file.split('/').next().unwrap_or_default();
         if NOT_IN_A_MOD.contains(&first) || NOT_IN_A_MOD_FILES.contains(&entry.file.as_str()) || wanted.contains(&entry.file)
             || picture_name(&entry.file, ".svg").is_some()
+            || page && (first.eq_ignore_ascii_case("page") || first.eq_ignore_ascii_case("page.toml"))
         {
             continue;
         }
@@ -264,7 +276,7 @@ pub fn check(studio: &Studio, project: &Path, _held: &Lock) -> Answer {
 pub fn check_work(studio: &Studio, project: &Path, held: &Lock) -> Answer {
     check(studio, project, held).or_else(|problems| {
         let problems = until_published(problems);
-        if problems.iter().all(Problem::is_warning) {
+        if !problems.iter().any(Problem::is_error) {
             return Ok(json!({ "folder": folder(project), "problems": problems }));
         }
         Err(problems)
@@ -299,7 +311,7 @@ fn run(studio: &Studio, project: &Path, command: &str) -> Answer {
         if p.code.starts_with("W_") { p.warning() } else { p }
     }));
     if code != 0 || said["ok"] != true {
-        if problems.iter().all(Problem::is_warning) {
+        if !problems.iter().any(Problem::is_error) {
             problems.push(Problem::new("E_BUILD", "The mod could not be built."));
         }
         return Err(problems);

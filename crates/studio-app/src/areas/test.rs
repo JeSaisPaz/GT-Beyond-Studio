@@ -1,6 +1,6 @@
 //! Test: the project's mod in the real game.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use schemars::JsonSchema;
@@ -10,6 +10,9 @@ use studio_core::Problem;
 
 use crate::game::{self, E_NO_GAME_RUNS};
 use crate::{build, value, Answer, Studio};
+
+/// `find_picture` ended without a click.
+pub const E_NO_CLICK: &str = "E_NO_CLICK";
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
@@ -35,8 +38,19 @@ pub enum Do {
     ReloadGame,
     /// A picture of the running game: a PNG file, and the same in base64.
     Screenshot,
-    /// Which of the game's pictures is drawn at this pixel of the 480x272 screen, by its key.
+    /// The pictures drawn at this pixel of the 480x272 screen of the running game, the topmost first. `name` is what
+    /// `game_picture_replace` takes for it. In its place stands `why` where a mod cannot replace the picture: `text` is a letter
+    /// of a text, `made` a film, a copy of the screen or another one that has a new name each time, `mod` a picture of a mod
+    /// itself (`file`), `mod_car` a car of a mod.
     PictureAt { x: u16, y: u16 },
+    /// Wait for the user's next click in the window of the running game and say what is there, as `picture_at` does. The game
+    /// itself gets nothing of that click.
+    FindPicture {
+        /// How long to wait, 1 to 600 (absent = 60).
+        seconds: Option<u64>,
+    },
+    /// End a `find_picture` that still waits: the next click is the game's again.
+    FindPictureStop,
     /// Play the running game: one line, answered when it is done. A key or a mouse button stays down until the next such line, so
     /// a press is two. `pad cross` presses cross and `pad` lets go; the buttons are up, down, left, right, cross, circle, square,
     /// triangle, start, select, l and r, several in one line, with `accel=255`, `brake=255` for the pedals and `lx=0` to `lx=255`
@@ -93,7 +107,39 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
             let png = studio_core::files::read_outside(&file)?;
             Ok(json!({ "picture": file, "data": base64::engine::general_purpose::STANDARD.encode(png) }))
         }
-        Do::PictureAt { x, y } => value(ask(&format!("picture {x} {y}"), 10)?),
+        Do::PictureAt { x, y } => pictures(&ask(&format!("find {x} {y}"), 10).map_err(too_old)?),
+        Do::FindPicture { seconds } => {
+            ask("find click", 10).map_err(too_old)?;
+            let until = Instant::now() + Duration::from_secs(seconds.unwrap_or(60).clamp(1, 600));
+            loop {
+                // Each question is one of its own: the rest of the Studio goes on using the game.
+                std::thread::sleep(Duration::from_millis(100));
+                match ask("find", 10)?.as_str() {
+                    "waiting" if Instant::now() < until => {}
+                    "waiting" => {
+                        ask("find off", 10)?;
+                        return Err(vec![Problem::new(E_NO_CLICK, "Nobody clicked in the game's window.")]);
+                    }
+                    "off" => return Err(vec![Problem::new(E_NO_CLICK, "The search was ended.")]),
+                    found => return pictures(found),
+                }
+            }
+        }
+        Do::FindPictureStop => value(ask("find off", 10)?),
         Do::GameCommand { line } => value(ask(&line, 60)?),
     }
+}
+
+/// The game's list of pictures at a place of its screen (`find` in `runtime/app/headless_control.hpp` of GT Beyond).
+fn pictures(answer: &str) -> Answer {
+    let unread = |_| vec![Problem::new(game::E_CONNECTION, format!("The game's answer cannot be read: {answer}"))];
+    serde_json::from_str(answer).map_err(unread)
+}
+
+/// Before 0.5.0 a game knows no `find`.
+fn too_old(problem: Problem) -> Problem {
+    if problem.code == game::E_GAME_SAID && problem.message.starts_with("unknown command") {
+        return Problem::new(game::E_GAME_OLD, "This GT Beyond cannot find pictures yet: update it to 0.5.0 or newer.");
+    }
+    problem
 }

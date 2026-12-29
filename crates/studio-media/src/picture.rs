@@ -1,5 +1,5 @@
 use crate::{Limits, Problem};
-use image::{ImageEncoder, ImageFormat, RgbaImage};
+use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
@@ -17,7 +17,13 @@ impl Picture {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Fit { Crop, Contain }
+pub enum Fit {
+    Crop,
+    Contain,
+    /// The sides are the most it may have: the shape stays, nothing is made larger, and a PNG over the byte limit is
+    /// drawn smaller until it is not.
+    Within,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -83,7 +89,12 @@ fn decode_format(bytes: &[u8], format: ImageFormat, limits: Limits) -> Result<Pi
 
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
     reader.limits(image_limits(limits));
-    let image = reader.decode().map_err(image_error)?.to_rgba8();
+    let mut decoder = reader.into_decoder().map_err(image_error)?;
+    // A camera stores a photo as its sensor lies and says beside it which way is up.
+    let orientation = decoder.orientation().map_err(image_error)?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(image_error)?;
+    image.apply_orientation(orientation);
+    let image = image.into_rgba8();
     let (width, height) = image.dimensions();
     check_dimensions(width, height, limits)?;
     Ok(Picture { width, height, rgba: image.into_raw() })
@@ -344,6 +355,14 @@ fn fitted(picture: &Picture, width: u32, height: u32, fit: Fit) -> Result<Pictur
     if picture.width == width && picture.height == height { return Ok(picture.clone()); }
     let source = image(picture)?;
     let output = match fit {
+        Fit::Within => {
+            let scale = (f64::from(width) / f64::from(picture.width))
+                .min(f64::from(height) / f64::from(picture.height)).min(1.0);
+            if scale >= 1.0 { return Ok(picture.clone()); }
+            let w = ((f64::from(picture.width) * scale).round() as u32).max(1);
+            let h = ((f64::from(picture.height) * scale).round() as u32).max(1);
+            image::imageops::resize(&source, w, h, image::imageops::FilterType::Lanczos3)
+        }
         Fit::Crop => {
             let source_aspect = f64::from(picture.width) / f64::from(picture.height);
             let target_aspect = f64::from(width) / f64::from(height);
@@ -393,9 +412,16 @@ pub fn prepare_picture(bytes: &[u8], options: &PictureOptions, limits: Limits) -
     } else {
         (options.width, options.height)
     };
-    let picture = fitted(&source, width, height, options.fit)?;
-    let png = encode_png(&picture)?;
+    let mut picture = fitted(&source, width, height, options.fit)?;
+    let mut png = encode_png(&picture)?;
     let max_bytes = if options.replacement { 8 * 1024 * 1024 } else { 2 * 1024 * 1024 };
+    while options.fit == Fit::Within && png.len() > max_bytes {
+        // The bytes go about as the pixels do.
+        let scale = (max_bytes as f64 / png.len() as f64).sqrt() * 0.95;
+        let side = |n: u32| ((f64::from(n) * scale) as u32).max(1);
+        picture = fitted(&source, side(picture.width), side(picture.height), options.fit)?;
+        png = encode_png(&picture)?;
+    }
     if png.len() > max_bytes {
         return Err(picture_limit("The finished PNG is too large for the game. Try a simpler picture."));
     }
