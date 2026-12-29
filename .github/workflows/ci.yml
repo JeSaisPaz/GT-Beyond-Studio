@@ -13,4 +13,8 @@ jobs:
       - run: python3 -m unittest discover -s tools/release -p 'test_*.py' -v
       - run: npm ci && npm test
         working-directory: apps/studio-window/ui
+      # The scripts' compiler comes with the pinned game source and needs TypeScript beside it.
+      - run: |
+          cargo fetch --locked
+          npm ci --no-audit --no-fund --prefix "$(dirname "$(ls ~/.cargo/git/checkouts/gt-psp-decomp-*/*/tools/adhoc/package.json | head -1)")"
       - run: cargo test --workspace
