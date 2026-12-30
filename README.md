@@ -14,7 +14,7 @@ Make mods for [GT Beyond](https://github.com/JeSaisPaz/GT-Beyond) without writin
 
 ## Install
 Get the setup (Windows) or the AppImage (Linux) from the [releases](https://github.com/JeSaisPaz/GT-Beyond-Studio/releases). You need
-GT Beyond 0.5.0 or newer, with your own disc set up in it. The programs are not signed, so Windows may warn at the first start.
+the newest version of GT Beyond, with your own disc set up in it. The programs are not signed, so Windows may warn at the first start.
 
 ## First steps
 The [tutorials](https://gtbeyond.android-dev-network.win/studio) show each step in short clips. In short:
