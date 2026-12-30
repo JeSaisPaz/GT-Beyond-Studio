@@ -1,15 +1,15 @@
 {
-  "version": "0.3.0",
-  "notes": "For GT Beyond 0.6.0. The two belong together: update both. If yours does not fit, the Studio says which one to update.\nNew: the livery editor\nIn Liveries, pick any of the game's 837 cars and paint it: a colour, stripes, shapes, text and your own pictures, placed on the car in 3D, with the mouse or the keyboard.\nTest in the game paints your cars and starts GT Beyond with them. You see how far it is and can cancel.\nYour mod holds only your layers. Each player's GT Beyond paints the car from the player's own disc.",
-  "pub_date": "2026-12-30T05:56:08Z",
+  "version": "0.4.0",
+  "notes": "GT Beyond Studio 0.4.0\nNew\nTracks: bring a .glb from Blender; the Studio finds the road, walls, start line, racing line, cameras, lamps and times of day, checks faults with their place, shows the cost, and Test in the game starts a race on it in GT Beyond.\nLiveries for mods' cars: paint the cars of installed mods. Files made from a disc or a disc image are refused in import and build.\nPublish: says when a large mod waits for approval, when the Workshop is full and when an upload was damaged.",
+  "pub_date": "2026-12-30T20:03:50Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.3.0/GT-Beyond-Studio_0.3.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc3V2T1YybmIzNUt6ZmhWTmVwVkFQOFhXaTVsd1FyZzMwR1hwVGRNNWV1azBHZEQ4VnUzUHNMaVkyVkE2c1hsREJmWEVJMjFNYzJCc1hCVnpGV3N3cUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjEwMTY5CWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjMuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjAKcjBSNkJiMExiU01Rd1orcFF0cmJlWmRIT3VyY2g2UWM1VGF2cDcwaHF3NTBYSGFDc2VBWVZhSVBWUXVheXB5elBpcUlwZFBKdTFWaVBsR3pndGpGQ0E9PQo="
+      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.4.0/GT-Beyond-Studio_0.4.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc3FLSXArYUNBSGFHODNta0hRMW03R1lLeU1ITDdhalZJb2YyN2ovRmdobElrTFlaZ3FqT1BKTC9jV2hCdVNYUUM4L0h2ZE9aKzhUVDhyZUo0VnlqVGdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjYxMDMwCWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjQuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC40LjAKeDJvVDNEMW4vQWZUemY3c2RFSjI2SG40ME5mVzVLOEYyU3JvNUR0cGpQZW1yeW1QOEEzTlJmREZtU2szMysxemVSWjVxbEYvVkdUWTI5bW96UXVURHc9PQo="
     },
     "linux-x86_64": {
-      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.3.0/GT-Beyond-Studio_0.3.0_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc29Fa1lBK2RYczNCTjJOSnZva2pyb1JuZVcyS0FITEoyWEpURjNuSGdqRVFHdCtZQUVuTFQyVXM1Q2RzT2pnandTVFNva04zK1pJcUthNytOZGFXY3dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjEwMTY5CWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjMuMF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMy4wCjRFVWtXQTkwdjlUQnBOdFhsMmJ4ZkFjWHVGcjhNY295RjZ2TkRhdXdGeU5SL2VFTVVRZ09tUHVMOHBMV1FMVmdaWVNCM1ZBN3ZCTmczM0syc0VWMUFRPT0K"
+      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.4.0/GT-Beyond-Studio_0.4.0_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc3N0VDcxcFIxaCsyTmNWeHVKOHA5VFkwYnIzYXZvMmZSSFcyU2pFRmNzUXhZNGFwU0pxa1dveTdaemR0NUpJZWgybmZDNGZUUEJKb2NuN3ZaU2NSQUFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjYxMDMxCWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjQuMF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuNC4wCnhTRTZ5V0NnNVJLSllqVkxveitucmorV2xab3p1eldjbjduRGloY1NkTTNhcUpKR0c4VDlRYy9DVUJSY1ViN1NzbmtCTXNDNHZLUTVGS0xydTZFdkJBPT0K"
     }
   }
 }
