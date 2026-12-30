@@ -10,7 +10,7 @@ use studio_media::{
     Audio, EngineRecording, Picture, PictureOptions, PreparedEngine, PreparedPicture,
     PreparedSound, Problem, Severity, SoundOptions,
 };
-use studio_psp::{CarFiles, ImportedCar};
+use carread::{CarFiles, ImportedCar};
 
 use crate::broker::{self, Answer, Job, crashed};
 use crate::{ImportError, Limits, Report, UNLOCKED};
@@ -76,7 +76,7 @@ impl Helper {
         self.jobs(job, &[input])
     }
 
-    /// A car of the player's own PSP game: `studio_psp::car_files` reads his files here, the
+    /// A car of the player's own PSP game: `carread::car_files` reads his files here, the
     /// helper looks inside them.
     pub fn convert_car(&self, files: CarFiles) -> Result<ImportedCar, ImportError> {
         let CarFiles {
@@ -86,16 +86,16 @@ impl Helper {
             wheel,
             race_body,
             race_wheel,
-            interior,
             info,
         } = files;
-        let inputs: [&[u8]; 6] = [&body, &wheel, &race_body, &race_wheel, &interior, &info];
+        let inputs: [&[u8]; 5] = [&body, &wheel, &race_body, &race_wheel, &info];
         let answer = self.jobs(Job::PspCar { car, stance }, &inputs)?;
         let mut car: ImportedCar = result(&answer)?;
-        car.models = answer.outputs;
-        if car.models.len() != 3 || !car.models.iter().all(|m| m.starts_with(b"glTF")) {
+        let [menu, race] = <[Vec<u8>; 2]>::try_from(answer.outputs).map_err(|_| crashed())?;
+        if ![&menu, &race].iter().all(|glb| glb.starts_with(b"glTF")) {
             return Err(crashed());
         }
+        (car.menu.glb, car.race.glb) = (menu, race);
         Ok(car)
     }
 

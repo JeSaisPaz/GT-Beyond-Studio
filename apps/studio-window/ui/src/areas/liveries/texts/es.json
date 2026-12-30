@@ -1,0 +1,21 @@
+{
+  "liveries.title": "Diseños",
+  "liveries.add": "Nuevo diseño",
+  "liveries.livery": "Diseño del coche",
+  "liveries.name": "Nombre",
+  "liveries.car": "Coche",
+  "liveries.none": "Pinta un coche del juego",
+  "liveries.noneNote": "Elige un coche, dale un color y ponle franjas, formas, textos e imágenes. El mod solo contiene tu pintura: el coche lo pone el juego de cada jugador.",
+  "liveries.addNote": "El coche original se queda como está. El tuyo se vende a su lado.",
+  "liveries.soldNote": "El juego lo vende como «{car} · {name}» donde vende el original.",
+  "liveries.loading": "Leyendo el coche de tu juego",
+  "liveries.own": "Conservar la pintura y las pegatinas del juego",
+  "liveries.ownNote": "Tus capas van sobre el coche tal como lo pinta el juego. Elige un color para pintarlo entero de nuevo.",
+  "liveries.oneColourNote": "Toda la carrocería tiene este color, debajo de tus capas.",
+  "liveries.trimNote": "El juego vende este coche en un solo color, así que las molduras también pueden quedar pintadas.",
+  "liveries.stickersNote": "Los números y patrocinadores del juego se quedan. Cúbrelos con tus propias capas.",
+  "liveries.test": "Probar en el juego",
+  "liveries.remove": "Quitar diseño",
+  "liveries.race": "Como en carrera",
+  "liveries.racing": "Pintando el coche como se ve en carrera"
+}

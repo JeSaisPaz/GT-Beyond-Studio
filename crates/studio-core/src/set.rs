@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
-use crate::{Problem, Result, E_TOML, E_VALUE};
+pub use carpaint::problem::toml_problem;
+
+use crate::{Problem, Result, E_VALUE};
 
 /// A step on the way to a value: a name, or a place in a list (from 0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,16 +31,6 @@ pub fn dotted(key: &[Key]) -> String {
 
 pub fn parse(file: &str, text: &str) -> Result<DocumentMut> {
     text.parse::<DocumentMut>().map_err(|e| toml_problem(file, text, e.message(), e.span()))
-}
-
-/// A problem with the line and column of `span`.
-pub fn toml_problem(file: &str, text: &str, message: &str, span: Option<std::ops::Range<usize>>) -> Problem {
-    let mut problem = Problem::new(E_TOML, message.trim().replace('\n', " ")).at(file);
-    if let Some(before) = span.and_then(|s| text.get(..s.start)) {
-        problem.line = Some(before.matches('\n').count() as u32 + 1);
-        problem.column = Some(before.rsplit('\n').next().unwrap_or("").chars().count() as u32 + 1);
-    }
-    problem
 }
 
 /// `text` with `key` set to `value`; `null` takes it out. Tables on the way are made; a list grows by one when the place
@@ -252,6 +244,6 @@ mod tests {
             assert!(set("x", TEXT, &key, &value).is_err(), "{key:?}");
         }
         let problem = set("x", "a = 1\nb = = 2\n", &[name("a")], &json!(2)).unwrap_err();
-        assert_eq!((problem.code.as_str(), problem.line), (E_TOML, Some(2)));
+        assert_eq!((problem.code.as_str(), problem.line), (crate::E_TOML, Some(2)));
     }
 }

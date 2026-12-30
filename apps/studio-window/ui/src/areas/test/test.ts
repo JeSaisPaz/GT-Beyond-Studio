@@ -1,9 +1,11 @@
 // Test: the mod in the real game, and what the game says.
 
 import type { App, Area, OpenArea, Tool } from "../../app.js";
-import { h, icon } from "../../dom.js";
-import { fact, group } from "../../fields.js";
+import type { Problem } from "../../bridge.js";
+import { fill, h, icon } from "../../dom.js";
+import { button, buttons, fact, group } from "../../fields.js";
 import { problemText, t } from "../../i18n.js";
+import { showPicture } from "../../shell/picture.js";
 import { settingsDialog } from "../../shell/settings.js";
 
 interface State {
@@ -11,6 +13,8 @@ interface State {
   status: number | null;
   lines: string[];
   next: number;
+  /** While the cars of liveries are painted. */
+  starting: { done: number; total: number } | null;
 }
 
 const LOOK_EVERY = 500;
@@ -19,8 +23,9 @@ const MOST_LINES = 5000;
 function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
   const log = h("ol.log", { tabindex: 0, "aria-label": t("test.log") });
   const empty = h("div.empty", {}, h("p", {}, t("test.empty")), h("p.note", {}, t("test.emptyNote")));
-  holder.append(log, empty);
-  let state: State = { running: false, status: null, lines: [], next: 0 };
+  const painting = h("div.empty", { hidden: true });
+  holder.append(log, empty, painting);
+  let state: State = { running: false, status: null, lines: [], next: 0, starting: null };
   let working = false;
   let everything = false;
   let timer = 0;
@@ -61,6 +66,31 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
     await draw();
   })();
 
+  /** Paints the cars of liveries first, which takes seconds for each: says how far it is, and can be stopped. */
+  async function start(): Promise<void> {
+    let over = false;
+    const watch = async (): Promise<void> => {
+      const now = (await app.ask<State>("game_state", { from: state.next, everything })).value?.starting;
+      if (over) return;
+      if (now?.total) {
+        app.say("");
+        empty.hidden = log.hidden = true;
+        painting.hidden = false;
+        fill(painting, h("div.doing", { role: "status" },
+          h("p", {}, t("test.painting", { n: Math.min(now.done + 1, now.total), total: now.total })), h("progress", { max: now.total, value: now.done }),
+          buttons(button(t("cancel"), () => void app.ask("stop_game"), { icon: "x", key: "test.cancel" }))));
+      }
+      window.setTimeout(() => void watch(), LOOK_EVERY);
+    };
+    void watch();
+    const reply = await app.ask<{ problems?: Problem[] }>("start_game");
+    over = true;
+    painting.hidden = true;
+    log.hidden = false;
+    empty.hidden = log.childElementCount > 0;
+    if (reply.problems[0]?.code !== "E_CANCELLED") app.problems(reply.ok ? reply.value?.problems ?? [] : reply.problems);
+  }
+
   async function draw(): Promise<void> {
     const found = await app.ask<{ data: string; program: string }>("find_game");
     const ended = state.status === null ? null : fact(t("test.ended"), state.status === 0 ? t("test.endedWell") : t("test.endedBadly", { status: state.status }));
@@ -75,19 +105,7 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
   const shot = async () => {
     const taken = await app.run<{ picture: string; data: string }>("screenshot");
     if (!taken) return;
-    document.querySelector("dialog.shot")?.remove();
-    const dialog = h("dialog.shot", {}, h("img", { src: `data:image/png;base64,${taken.data}`, alt: t("test.shot") }));
-    document.body.append(dialog);
-    // Over the page but not in its way: a click anywhere closes it, and a button under that click works.
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      dialog.remove();
-      document.removeEventListener("pointerdown", close, true);
-      document.removeEventListener("keydown", close, true);
-    };
-    document.addEventListener("pointerdown", close, true);
-    document.addEventListener("keydown", close, true);
-    dialog.show();
+    showPicture(taken.data, t("test.shot"));
   };
 
   void look();
@@ -97,7 +115,7 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
       return [
         state.running
           ? { id: "stop", icon: "square", label: t("test.stop"), disabled: working, run: busy("test.stopping", () => app.run("stop_game")) }
-          : { id: "start", icon: "play", label: t("test.start"), disabled: working, run: busy("test.starting", () => app.run("start_game")) },
+          : { id: "start", icon: "play", label: t("test.start"), disabled: working, run: busy("test.starting", start) },
         { id: "reload", icon: "refresh-cw", label: t("test.reload"), disabled: working || !state.running, run: busy("test.reloading", async () => {
           const said = await app.run<string>("reload_game");
           if (said) app.problems([{ code: "", message: said, severity: "good" }]);
@@ -117,7 +135,10 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
         }) },
       ];
     },
-    close: () => window.clearTimeout(timer),
+    close() {
+      window.clearTimeout(timer);
+      if (!painting.hidden) void app.ask("stop_game");
+    },
   };
 }
 

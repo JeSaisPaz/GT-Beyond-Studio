@@ -1,0 +1,21 @@
+{
+  "liveries.title": "Livrées",
+  "liveries.add": "Nouvelle livrée",
+  "liveries.livery": "Livrée",
+  "liveries.name": "Nom",
+  "liveries.car": "Voiture",
+  "liveries.none": "Peignez une voiture du jeu",
+  "liveries.noneNote": "Choisissez une voiture, donnez-lui une couleur et posez-y des bandes, des formes, des textes et des images. Le mod ne contient que votre peinture : la voiture vient du jeu de chaque joueur.",
+  "liveries.addNote": "La voiture d’origine reste telle quelle. La vôtre est vendue à côté.",
+  "liveries.soldNote": "Le jeu la vend sous le nom « {car} · {name} » là où il vend l’originale.",
+  "liveries.loading": "Lecture de la voiture dans votre jeu",
+  "liveries.own": "Garder la peinture et les autocollants du jeu",
+  "liveries.ownNote": "Vos couches se posent sur la voiture telle que le jeu la peint. Choisissez une couleur pour la repeindre entièrement.",
+  "liveries.oneColourNote": "Toute la carrosserie a cette couleur, sous vos couches.",
+  "liveries.trimNote": "Le jeu vend cette voiture en une seule couleur : les garnitures peuvent donc être peintes aussi.",
+  "liveries.stickersNote": "Les numéros et les sponsors du jeu restent. Recouvrez-les avec vos propres couches.",
+  "liveries.test": "Tester dans le jeu",
+  "liveries.remove": "Retirer la livrée",
+  "liveries.race": "Comme en course",
+  "liveries.racing": "Peinture de la voiture telle qu’en course"
+}

@@ -39,7 +39,7 @@ fn clear_material_names_outrank_misleading_pbr_defaults() {
     model.materials[common::RUBBER as usize].base_color = [1.0; 4];
     model.materials[common::RUBBER as usize].metallic = 1.0;
     model.materials[common::RUBBER as usize].roughness = 0.4;
-    let proposal = propose(&studio_mesh::write_glb(&model)).expect("proposal");
+    let proposal = propose(&carmesh::write_glb(&model)).expect("proposal");
     assert_eq!(proposal.car.materials["Paint 1 Carmine"].kind, Some(Finish::Paint));
     assert_eq!(proposal.car.materials["Tiretread"].kind, Some(Finish::Rubber));
 }

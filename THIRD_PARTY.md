@@ -24,6 +24,8 @@ GT Beyond Studio and the GT-PSP-Decomp code it uses are MITNC-1.0 (`LicenseRef-M
   build tool and is not itself shipped.
 - **GT Beyond Wide and Noto Sans SC** (SIL OFL-1.1) and **Lucide Icons** (ISC): the window embeds
   the font and icon files. Their licence texts are reproduced below.
+- **xatlas** (Jonathan Young, MIT, with parts of thekla_atlas and Fast-BVH) and **DejaVu Sans 2.37** (the Bitstream Vera
+  and Arev licence): linked in through GT-PSP-Decomp's `carpaint`. Their licence texts are reproduced below.
 - **Three.js 0.188.0** (MIT): used by the window's 3D view and linked into its frontend. Its licence
   is reproduced below.
 

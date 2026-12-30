@@ -24,5 +24,6 @@
   "test.stopping": "Cerrando el juego",
   "test.reloading": "Recargando el mod",
   "test.shooting": "Haciendo una captura",
-  "test.checking": "Comprobando el mod"
+  "test.checking": "Comprobando el mod",
+  "test.painting": "Pintando el coche {n} de {total}"
 }

@@ -44,7 +44,7 @@ Checked sources: <Library log entries>
 ```
 
 ## GT PSP cars: `3LDM` version 2, `3SXT`, `CAR4`
-Status: **proved** for cars, wheels and interiors, 2026-12-28 (lane psp). Reader: `crates/studio-psp`.
+Status: **proved** for cars, wheels and interiors, 2026-12-28 (lane psp). Reader: `rust/carread` of GT-PSP-Decomp.
 Checked sources: only the files of the owner's disc and the game's own code (`decomp/c`, addresses below). The older
 vault notes were not opened. All numbers are little-endian, all offsets count from the start of the file.
 

@@ -24,5 +24,6 @@
   "test.stopping": "正在关闭游戏",
   "test.reloading": "正在重新加载模组",
   "test.shooting": "正在截图",
-  "test.checking": "正在检查模组"
+  "test.checking": "正在检查模组",
+  "test.painting": "正在喷涂第 {n} 辆，共 {total} 辆"
 }

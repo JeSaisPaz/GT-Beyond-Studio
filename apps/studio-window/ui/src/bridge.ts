@@ -68,3 +68,5 @@ export function onNative<T>(event: string, heard: (payload: T) => void): void {
 export function onDrop(heard: (paths: string[]) => void): void {
   void tauri?.event.listen<{ paths: string[] }>("tauri://drag-drop", (event) => heard(event.payload.paths));
 }
+
+export const fromBase64 = (text: string): ArrayBuffer => Uint8Array.from(atob(text), (char) => char.charCodeAt(0)).buffer;

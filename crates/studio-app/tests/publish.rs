@@ -112,7 +112,7 @@ fn notes_do_not_make_a_mod_wrong(dir: &Path) {
     let coat = json!({ "extensions": { "KHR_materials_clearcoat": { "clearcoatFactor": 1.0 } } });
     model.materials[cars::PLASTIC as usize].extra = Some(coat);
     let source = dir.join("fox.glb");
-    fs::write(&source, studio_mesh::write_glb(&model)).unwrap();
+    fs::write(&source, carmesh::write_glb(&model)).unwrap();
     t.ok("import_model", json!({ "car": "fox", "source": source }));
     t.ok("set_up_car", json!({ "car": "fox" }));
     // Nothing but notes and warnings, one of them that the origin is still to be said.

@@ -3,7 +3,8 @@
 use std::fs;
 use std::path::Path;
 
-use gtcore::Manifest;
+use gtcore::livery::{check_layer, Livery, FOLDER};
+use gtcore::{CoreError, Manifest};
 use serde::Serialize;
 
 use crate::car::{BrandFile, CarFile};
@@ -96,12 +97,55 @@ pub fn brands(project: &Path, all: &[files::FileEntry]) -> Vec<BrandEntry> {
         .collect()
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct LiveryEntry {
+    pub id: String,
+    /// `None` when its file has a problem.
+    pub livery: Option<Livery>,
+    pub problems: Vec<Problem>,
+}
+
+/// Every livery of the project, by id.
+pub fn liveries(project: &Path, all: &[files::FileEntry]) -> Vec<LiveryEntry> {
+    all.iter()
+        .filter_map(|entry| Some((&entry.file, entry.file.strip_prefix(FOLDER)?.strip_suffix(".toml")?)))
+        .map(|(file, id)| {
+            let parsed = files::read_text(project, file).map_err(|e| vec![e]).and_then(|text| livery(file, &text));
+            let (livery, problems) = match parsed {
+                Ok(livery) => (Some(livery), Vec::new()),
+                Err(problems) => (None, problems),
+            };
+            LiveryEntry { id: id.into(), livery, problems }
+        })
+        .collect()
+}
+
+/// Reads `liveries/<id>.toml`. What is wrong with its layers is said as for the layers of a car.
+pub fn livery(file: &str, text: &str) -> std::result::Result<Livery, Vec<Problem>> {
+    Livery::parse(file, text.as_bytes()).map_err(|error| {
+        let layers = toml_edit::de::from_str::<Livery>(text).map(|livery| livery.layers).unwrap_or_default();
+        let flaws = layers.iter().enumerate().flat_map(|(n, layer)| check_layer(layer, &format!("layer.{n}")));
+        let found: Vec<Problem> = flaws.map(|flaw| Problem::new(flaw.code, flaw.message).at(file).key(flaw.key)).collect();
+        if found.is_empty() { vec![livery_problem(file, error)] } else { found }
+    })
+}
+
+/// What `gtcore` says about a livery as `<file>: <key>: <what>`.
+pub fn livery_problem(file: &str, error: CoreError) -> Problem {
+    let text = error.message.strip_prefix(&format!("{file}: ")).unwrap_or(&error.message);
+    match text.split_once(": ") {
+        Some((key, what)) if key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_') => Problem::new(&error.code, what).at(file).key(key),
+        _ => Problem::new(&error.code, text).at(file),
+    }
+}
+
 /// What is wrong with the text of one of the project's own files. Files the core does not know have no problems here.
 pub fn check_file(file: &str, text: &str) -> Vec<Problem> {
     let parts: Vec<&str> = file.split('/').collect();
     match parts[..] {
         ["mod.toml"] => Manifest::parse_str(text).err().map(|e| Problem::from(e).at(file)).into_iter().collect(),
         ["cars", _, "car.toml"] => CarFile::parse(file, text).err().unwrap_or_default(),
+        ["liveries", ..] if file.ends_with(".toml") => livery(file, text).err().unwrap_or_default(),
         ["brands", name] if name.ends_with(".toml") => BrandFile::parse(file, text).err().unwrap_or_default(),
         _ if file.ends_with(".toml") => set::parse(file, text).err().into_iter().collect(),
         _ => Vec::new(),

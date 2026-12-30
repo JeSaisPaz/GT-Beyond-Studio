@@ -23,6 +23,7 @@ my-mod/
   cars/<car id>/car.toml, model.glb, model.lod1.glb ... model.lod3.glb, *.png
   brands/<brand id>.toml  name, country, logo, every_days of a new brand
   data/cars.toml        changes of the game's own cars
+  liveries/<id>.toml, *.png  layers on a car of the game (`gt.livery.v1`, gtcore's `livery.rs`), and their pictures
   menus/<page>.toml
   championships/<id>.toml
   page.toml  page/*.png the mod's page on the Workshop: bio, accent, videos, repository, shots; not in the mod
@@ -77,6 +78,33 @@ power = 300
 A node or material without a name in the GLB is called `node_<n>` and `material_<n>` by its place in the file.
 `crates/studio-core/src/car.rs` has every field and limit.
 
+### `liveries/<id>.toml`
+Never a model or picture of the game: a mod with a livery that holds one is refused. The view reads the car from the
+installed game (`show_livery`) and keeps it in memory; "Test in the game" paints it as the launcher does
+(`carpaint::made`). The layer commands of Paint take `livery` in place of `car` and `colour`; in the window both areas
+use `areas/paint/tools.ts`. A build asks for `api = "^1.6"`, the first GT Beyond that paints liveries; so it does when a
+built car file has what 0.5.0 refuses (`gtcar::is_newer`): a copied car, paint with holes, or layers over several paint
+materials. A higher `api` of the author stays, and other mods keep theirs.
+The id ends in six letters of the car it is for (`night_racer_425f0c`), so that a painted car a player bought never turns
+into one of another car. `game_state` says how far the painting for a test is (`starting`), and `stop_game` ends it.
+
+### Paint of a copied car
+`carpaint::copied` writes into the model which colour each of its pictures shows (`extras.shows`) and what of the paint
+stays under another colour (`extras.primer`), such as lamps, seals and rims. Layers lie over the picture of a colour; a
+colour that is not the game's any more, or a new one, is painted on the primer. The pictures keep the layout of
+`model.glb`, so the view gets a laid out copy (`show_paint`) and so does the build; the project's file stays as it is.
+
+Copies made by Studio 0.2.0 have neither mark. Opening the project adds them from the game's car (`mark_copies`, one step in
+the history) if the game is there and the pictures are still its own; else `check` and Paint say `W_PAINT_OLD_COPY`. What
+could not be told is remembered in `unknown-copies/` beside the Studio's settings, until the car or the game changes.
+
+A picture on the paint of an author's own model covers the colours, as in the game. `keep_paint_picture` with `keep = false`
+(a switch in Paint) shows the colours in its place; the picture stays in the model.
+
+### Over one colour
+`add_livery`, `paint_livery` and `show_livery` say as `over_one_colour` what an author may not expect: `trim` for a car the
+game sells in one colour, whose trim may be painted too, and `stickers` where numbers and sponsors of the game stay.
+
 ## How a crate plugs in
 A crate of an area (`crates/studio-<area>`) has **no window code, does not print, does not depend on `studio-core`**
 and gives plain functions:
@@ -102,8 +130,9 @@ and gives plain functions:
 | Crate | Functions the Studio calls |
 |---|---|
 | `studio-import` | `import(source: &Path, out_glb: &Path) -> Result<Report, ImportError>` (starts the helper), and `helper_main(args) -> i32` that `gtstudio import-helper ...` and the window's own program call first thing in `main`; the helper is `std::env::current_exe()` |
-| `studio-psp` | `list_cars(source) -> Vec<..>`, `to_glb(..) -> Vec<u8>` |
-| `studio-mesh` | on GLB bytes: `repair(&[u8]) -> (Vec<u8>, RepairReport)`, `simplify(&[u8], triangles) -> Vec<u8>`, `make_lods(&[u8]) -> [Vec<u8>; 3]`, `fit(&[u8], &FitWish) -> Fit { scale, turn, move }` in the terms of `[fit]`, `guess_wheels(&[u8]) -> Wheels` in the terms of `[wheels]` with `confidence`, `guess_parts(&[u8]) -> map node name -> kind`, `split(&[u8], node, how) -> Vec<u8>`. Pictures, names and unknown data of the GLB survive |
+| `carread` (GT-PSP-Decomp) | `list_cars(source) -> Vec<..>`, `car_files(source, id) -> CarFiles`, `convert(CarFiles) -> ImportedCar` = the car's models for menus and for races as GLB |
+| `carpaint` (GT-PSP-Decomp) | `CarFile`, `check_car`, `build_car`, `copied(..)` = the project's files of a car of the game, `flat(..)`, `bake_image(..)`, `painted_car(..)` = what the launcher makes of a livery, `made::prepare(..)` = that for each livery of a profile |
+| `carmesh` (GT-PSP-Decomp) | on GLB bytes: `repair(&[u8]) -> (Vec<u8>, RepairReport)`, `simplify(&[u8], triangles) -> Vec<u8>`, `make_lods(&[u8]) -> [Vec<u8>; 3]`, `fit(&[u8], &FitWish) -> Fit { scale, turn, move }` in the terms of `[fit]`, `guess_wheels(&[u8]) -> Wheels` in the terms of `[wheels]` with `confidence`, `guess_parts(&[u8]) -> map node name -> kind`, `split(&[u8], node, how) -> Vec<u8>`. Pictures, names and unknown data of the GLB survive |
 | `studio-menus` | `parse`, `render`, `check(&Page)`, `to_script(&[Page]) -> String` = one complete file `scripts/studio/menus.ts` with its own exported `main()` (the game starts each file that has one, nothing must be joined), `permissions(&[Page]) -> Vec<String>`, `layout(&Page) -> Vec<Rect>` |
 | `studio-champ` | the same with `championships/<id>.toml` and `scripts/studio/championships.ts`, `courses() -> Vec<Course>` |
 | `studio-data` | `catalogue(game_data: &Path) -> Vec<GameCar>`, `fields() -> Vec<Field>`, `parse`/`render`/`check` for `data/cars.toml`, `to_script(..) -> String` = the statements for the data entry, `nearest(&[GameCar], weight, power, drive) -> GameCar` |

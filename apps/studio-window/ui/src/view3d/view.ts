@@ -3,12 +3,12 @@
 
 import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { Hands } from "./camera.js";
 import { Cube, type Side } from "./cube.js";
+import { surroundings } from "./light.js";
 import type { Model, Part } from "./model.js";
 
 export type { Side };
@@ -36,7 +36,7 @@ export interface Hit {
   frame?: "size" | "turn";
 }
 
-/** Where a sticker lies, as `studio-paint` has it: `turn` in degrees about `direction`, which points away from the car. */
+/** Where a sticker lies, as `carpaint` has it: `turn` in degrees about `direction`, which points away from the car. */
 export interface Frame {
   position: [number, number, number];
   direction: [number, number, number];
@@ -83,13 +83,10 @@ export class View {
     this.canvas.tabIndex = 0;
     holder.append(this.canvas);
 
-    const light = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = light.fromScene(new RoomEnvironment(), 0.03).texture;
-    this.scene.environmentIntensity = 0.85;
-    light.dispose();
+    this.scene.environment = surroundings(this.renderer);
     this.scene.background = backdrop();
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-    sun.position.set(-4, 7, 5);
+    const sun = new THREE.DirectionalLight(0xfff0d6, 2.2);
+    sun.position.set(-0.42, 0.82, 0.38);
     this.scene.add(sun, ...ground(), this.glow, this.axleLine, this.stickerFrame);
     this.axleLine.visible = false;
     this.axleLine.renderOrder = 10; // seen through the car
@@ -300,7 +297,7 @@ export class View {
     this.stickerFrame.visible = frame !== null;
     this.stickerFrame.clear();
     if (frame) {
-      // As Placement in crates/studio-paint/src/bake.rs.
+      // As Placement in rust/carpaint/src/bake.rs of GT-PSP-Decomp.
       const out = new THREE.Vector3(...frame.direction).normalize();
       const right = (Math.abs(out.y) < 0.95 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, -1)).cross(out).normalize();
       const up = out.clone().cross(right).normalize();

@@ -16,6 +16,9 @@ impl Temp {
         let dir = std::env::temp_dir().join(format!("studio-champ-cmd-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let t = Temp { studio: Studio::new(Some(dir.join("home"))), dir };
+        // Not the game of this PC: a folder without one.
+        fs::create_dir_all(t.dir.join("data/game")).unwrap();
+        t.ok("set_setting", json!({ "name": "game", "value": t.dir.join("data") }));
         t.ok("new_project", json!({ "folder": t.mod_dir(), "id": "my-mod", "name": "My mod", "author": "me" }));
         t
     }
@@ -161,7 +164,7 @@ fn without_a_game_the_car_list_says_why_and_ids_can_be_typed() {
     let t = Temp::new("nogame");
     let catalogue = t.ok("championship_cars", json!({}));
     assert_eq!(catalogue["cars"], json!([]));
-    assert_eq!(catalogue["reason"]["code"], "E_NO_GAME");
+    assert_eq!(catalogue["reason"]["code"], "E_GAME_NOT_BUILT");
     let courses = t.ok("championship_courses", json!({}));
     let all = courses["courses"].as_array().unwrap();
     assert!(all.iter().any(|course| course["id"] == "autumn_ps2"), "{all:?}");

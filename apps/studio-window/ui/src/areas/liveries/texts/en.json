@@ -1,0 +1,21 @@
+{
+  "liveries.title": "Liveries",
+  "liveries.add": "New livery",
+  "liveries.livery": "Livery",
+  "liveries.name": "Name",
+  "liveries.car": "Car",
+  "liveries.none": "Paint a car of the game",
+  "liveries.noneNote": "Choose a car, give it a colour and put stripes, shapes, texts and pictures on it. The mod holds only your painting: every player’s own game gives the car.",
+  "liveries.addNote": "The original car stays as it is. Yours is sold beside it.",
+  "liveries.soldNote": "The game sells it as “{car} · {name}” where it sells the original.",
+  "liveries.loading": "Reading the car from your game",
+  "liveries.own": "Keep the game’s paint and stickers",
+  "liveries.ownNote": "Your layers lie over the car as the game paints it. Choose a colour to paint all of it anew.",
+  "liveries.oneColourNote": "The whole body has this colour, under your layers.",
+  "liveries.trimNote": "The game sells this car in one colour, so trim may be painted too.",
+  "liveries.stickersNote": "Numbers and sponsors of the game stay. Cover them with your own layers.",
+  "liveries.test": "Test in the game",
+  "liveries.remove": "Remove livery",
+  "liveries.race": "As in races",
+  "liveries.racing": "Painting the car as races show it"
+}

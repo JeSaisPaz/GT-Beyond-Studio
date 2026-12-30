@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -28,21 +29,30 @@ class Studio:
         self.child = subprocess.Popen([program, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.lock = threading.Lock()
         self.number = 0
+        self.asked = {}
+        threading.Thread(target=self.read, daemon=True).start()
         self.ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "preview", "version": "0"}})
-        self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        with self.lock:
+            self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def send(self, message):
         self.child.stdin.write(json.dumps(message) + "\n")
         self.child.stdin.flush()
 
+    def read(self):
+        for line in self.child.stdout:
+            said = json.loads(line)
+            if said.get("id") in self.asked:
+                self.asked.pop(said["id"]).set_result(said)
+
     def ask(self, method, params):
+        """Several at once, as in the window: one asks how far another is."""
+        answer = Future()
         with self.lock:
             self.number += 1
+            self.asked[self.number] = answer
             self.send({"jsonrpc": "2.0", "id": self.number, "method": method, "params": params})
-            while True:
-                said = json.loads(self.child.stdout.readline())
-                if said.get("id") == self.number:
-                    return said
+        return answer.result()
 
     def call(self, name, fields):
         result = self.ask("tools/call", {"name": name, "arguments": fields})["result"]

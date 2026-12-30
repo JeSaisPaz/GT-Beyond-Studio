@@ -5,8 +5,11 @@ use serde_json::{Map, Value as Json};
 use studio_core::car::{BrandFile, CarFile, Colour};
 use studio_data::{Catalogue, Script};
 
-use crate::check::car_problem;
 use crate::Problem;
+
+fn car_problem(code: &str, message: impl Into<String>, key: impl Into<String>) -> Problem {
+    Problem::new(code, message).at("car.toml").key(key)
+}
 
 #[derive(Debug, Default)]
 pub struct ScriptOptions<'a> {

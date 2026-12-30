@@ -1,29 +1,12 @@
 // The Publish page in a document of its own, against a stand-in for the Studio's commands.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { register } from "node:module";
 import { test } from "node:test";
-import { Window } from "happy-dom";
 
-// The sources import each other as the compiled page does, by `.js`.
-register(`data:text/javascript,export async function resolve(name, context, next) {
-  if (name.startsWith(".") && name.endsWith(".js")) {
-    try { return await next(name.slice(0, -3) + ".ts", context); } catch {}
-  }
-  return next(name, context);
-}`);
+import { page as open_page, reply, settle } from "./page.mjs";
 
-const window = new Window();
-for (const name of ["document", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Event", "CSS"]) globalThis[name] = window[name];
-globalThis.window = window;
-
-const src = new URL("../src/", import.meta.url);
-globalThis.fetch = async (path) => ({ json: async () => JSON.parse(readFileSync(new URL(`.${path}`, src), "utf8")) });
-const { setLanguage, t } = await import("../src/i18n.ts");
-await setLanguage("en", ["texts", "areas/publish/texts"]);
+const { window, t } = await open_page("publish");
 const { publish } = await import("../src/areas/publish/publish.ts");
 
-const settle = () => new Promise((done) => setTimeout(done, 0));
 const page = () => ({ bio: "", accent: null, videos: ["aaaaaaaaaaa", "bbbbbbbbbbb"], repository: null, shots: ["page/a.png", "page/b.png"] });
 
 /** The open area with what `answers` says; `ran` is every command that changes something or talks to the Workshop. */
@@ -35,7 +18,6 @@ async function open(answers = {}) {
     author: "Ann", page: "page" in answers ? answers.page : page(),
   };
   const versions = answers.versions ?? [];
-  const reply = (value) => ({ ok: true, value, problems: [] });
   const app = {
     project: { revision: "1", files: [{ file: "page.toml", size: 1, modified: 1 }] },
     select() {},

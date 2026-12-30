@@ -1,8 +1,9 @@
 //! One file for each area of the Studio. A new one is registered here, in one line.
 
-mod cars;
+pub(crate) mod cars;
 mod champ;
 mod data;
+mod liveries;
 mod media;
 mod menus;
 mod paint;
@@ -24,7 +25,10 @@ pub fn all() -> Vec<Area> {
         Area::new("cars", cars::run)
             .reads(&["game_cars", "render_car", "open_in_blender", "blender_state"])
             .builds(cars::build),
-        Area::new("paint", paint::run).reads(&["paint_preview"]).checks(paint::check),
+        Area::new("paint", paint::run).reads(&["paint_preview", "show_paint"]).checks(paint::check),
+        Area::new("liveries", liveries::run)
+            .reads(&["list_paintable_cars", "render_livery", "show_livery"])
+            .builds(liveries::build),
         Area::new("menus", menus::run).reads(&["read_pages"]).checks(menus::check).builds(menus::build),
         Area::new("pictures", pictures::run).reads(&[
             "picture_list", "picture_thumb", "picture_thumbs", "game_pictures", "game_picture_image", "game_picture_previews",

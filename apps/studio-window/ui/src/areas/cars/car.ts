@@ -37,17 +37,20 @@ export interface Material {
   picture?: string;
 }
 
-/** One layer of a paint design, as `studio-paint` sees it. */
+/** One layer of a paint design, as `carpaint` sees it. */
 export interface Layer {
-  kind: "base" | "stripes" | "picture" | "text";
+  kind: "base" | "stripes" | "picture" | "text" | "shape";
   colour?: string;
   file?: string;
   text?: string;
+  shape?: "square" | "circle" | "ring" | "triangle" | "star";
   position?: Triple;
   direction?: Triple;
   size?: [number, number];
   turn?: number;
   mirror?: boolean;
+  /** Its name in old files. */
+  mirrored?: boolean;
   opacity?: number;
   count?: number;
 }

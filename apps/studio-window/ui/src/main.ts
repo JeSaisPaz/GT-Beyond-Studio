@@ -126,7 +126,7 @@ function draw(): void {
   }));
   fitTabs();
   fill(tools, ...(open.get(area.id)?.area.tools() ?? []).map((tool) => h(`button.tool${tool.apart ? ".apart" : ""}`, {
-    type: "button", "data-tool": tool.id, "aria-pressed": tool.on === undefined ? undefined : String(tool.on), disabled: tool.disabled, onclick: tool.run,
+    type: "button", "data-tool": tool.id, "data-key": `tool.${tool.id}`, "aria-pressed": tool.on === undefined ? undefined : String(tool.on), disabled: tool.disabled, onclick: tool.run,
   }, icon(tool.icon), h("span", {}, tool.label))));
   fill(tree, ...drawTree(app, areas, selection, update));
 }

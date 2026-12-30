@@ -2,8 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use studio_core::car::{About, CarFile, Colour, Fit, Finish, Kind, Material, Turn, Wheel, Wheels};
-use studio_mesh::{Fit as MeshFit, Part};
+use carmesh::{Fit as MeshFit, Part};
 use toml_edit::Item;
+
+use carpaint::names::{named_hint, normalised};
 
 use crate::Problem;
 
@@ -22,14 +24,14 @@ pub struct Proposal {
 }
 
 pub fn propose(glb: &[u8]) -> Result<Proposal, Vec<Problem>> {
-    propose_in(glb, studio_mesh::fit(glb, &studio_mesh::FitWish::default()).map_err(|e| vec![mesh_problem(e)])?)
+    propose_in(glb, carmesh::fit(glb, &carmesh::FitWish::default()).map_err(|e| vec![mesh_problem(e)])?)
 }
 
 /// A proposal for a model that is laid into the car's space as `mesh_fit` says.
-pub fn propose_in(glb: &[u8], mesh_fit: studio_mesh::Fit) -> Result<Proposal, Vec<Problem>> {
-    let model = studio_mesh::read_glb(glb).map_err(|e| vec![mesh_problem(e)])?;
+pub fn propose_in(glb: &[u8], mesh_fit: carmesh::Fit) -> Result<Proposal, Vec<Problem>> {
+    let model = carmesh::read_glb(glb).map_err(|e| vec![mesh_problem(e)])?;
     let fit = Fit { scale: mesh_fit.scale, turn: mesh_fit.turn, shift: mesh_fit.r#move };
-    let (wheels, wheel_confidence) = match studio_mesh::guess_wheels(glb, &mesh_fit) {
+    let (wheels, wheel_confidence) = match carmesh::guess_wheels(glb, &mesh_fit) {
         Ok(found) => {
             let confidence = found.confidence.clamp(0.0, 1.0);
             (
@@ -55,7 +57,7 @@ pub fn propose_in(glb: &[u8], mesh_fit: studio_mesh::Fit) -> Result<Proposal, Ve
         .filter_map(|(_, wheel)| wheel)
         .flat_map(|wheel| wheel.parts.iter().cloned())
         .collect();
-    let guessed_parts = studio_mesh::guess_parts(glb).map_err(|e| vec![mesh_problem(e)])?;
+    let guessed_parts = carmesh::guess_parts(glb).map_err(|e| vec![mesh_problem(e)])?;
     let mut parts = BTreeMap::new();
     let mut part_confidence = BTreeMap::new();
     let mut turns = BTreeMap::new();
@@ -80,7 +82,7 @@ pub fn propose_in(glb: &[u8], mesh_fit: studio_mesh::Fit) -> Result<Proposal, Ve
             turn_confidence.insert((*node).clone(), 0.4);
         }
     }
-    let guessed_materials = studio_mesh::guess_materials_model(&model);
+    let guessed_materials = carmesh::guess_materials_model(&model);
     let areas = material_areas(&model);
     let mut finishes: Vec<Option<Finish>> = Vec::with_capacity(model.materials.len());
     let mut confidences: Vec<f32> = Vec::with_capacity(model.materials.len());
@@ -196,11 +198,11 @@ pub fn propose_toml(glb: &[u8]) -> Result<String, Vec<Problem>> {
     render_proposal(&propose(glb)?)
 }
 
-fn mesh_problem(error: studio_mesh::Error) -> Problem {
+fn mesh_problem(error: carmesh::Error) -> Problem {
     Problem::new(&error.code, error.message).at("model.glb")
 }
 
-fn convert_wheel(wheel: studio_mesh::Wheel) -> Wheel {
+fn convert_wheel(wheel: carmesh::Wheel) -> Wheel {
     Wheel { centre: wheel.centre, radius: wheel.radius, width: wheel.width, parts: wheel.parts }
 }
 
@@ -223,63 +225,11 @@ fn part_kind(name: &str) -> Option<Kind> {
     })
 }
 
-pub(crate) fn named_finish(name: &str) -> Option<Finish> {
-    named_hint(name).or_else(|| normalised(name).contains("paint").then_some(Finish::Paint))
-}
-
-fn normalised(name: &str) -> String {
-    name.chars().filter(|c| c.is_ascii_alphanumeric()).flat_map(char::to_lowercase).collect()
-}
-
-fn named_hint(name: &str) -> Option<Finish> {
-    let normalized = normalised(name);
-    if normalized.is_empty() {
-        None
-    } else if normalized.contains("tire") || normalized.contains("tyre") || normalized.contains("rubber") {
-        Some(Finish::Rubber)
-    } else if normalized.contains("glass") || normalized.contains("window") || normalized.contains("windscreen") || normalized.contains("windshield") {
-        Some(Finish::Glass)
-    } else if normalized.contains("chrome") || normalized.contains("mirror") {
-        Some(Finish::Chrome)
-    } else if normalized.contains("light") || normalized.contains("lamp") || normalized.contains("led") || normalized.contains("signal") {
-        Some(Finish::Light)
-    } else if normalized.contains("metal")
-        || normalized.contains("steel")
-        || normalized.contains("alloy")
-        || normalized.contains("aluminium")
-        || normalized.contains("aluminum")
-        || normalized.contains("disc")
-        || normalized.contains("rim")
-        || normalized.contains("mechanical")
-        || normalized.contains("hardware")
-    {
-        Some(Finish::Metal)
-    } else if normalized.contains("plastic")
-        || normalized.contains("trim")
-        || normalized.contains("vinyl")
-        || normalized.contains("floormat")
-        || normalized.contains("interior")
-        || normalized.contains("dashboard")
-        || normalized.contains("dash")
-        || normalized.contains("seat")
-        || normalized.contains("panel")
-        || normalized.contains("leather")
-        || normalized.contains("carpet")
-        || normalized.contains("floor")
-        || normalized.contains("grille")
-        || normalized.contains("bumper")
-    {
-        Some(Finish::Plastic)
-    } else {
-        None
-    }
-}
-
-fn material_extension<'a>(material: &'a studio_mesh::Material, name: &str) -> Option<&'a serde_json::Value> {
+fn material_extension<'a>(material: &'a carmesh::Material, name: &str) -> Option<&'a serde_json::Value> {
     material.extra.as_ref()?.get("extensions")?.get(name)
 }
 
-fn source_finish(material: &studio_mesh::Material) -> Option<Finish> {
+fn source_finish(material: &carmesh::Material) -> Option<Finish> {
     let colour = material.base_color;
     let sum = colour[..3].iter().sum::<f32>();
     Some(if colour[3] < 0.95 {
@@ -297,7 +247,7 @@ fn source_finish(material: &studio_mesh::Material) -> Option<Finish> {
     })
 }
 
-fn material_areas(model: &studio_mesh::Model) -> Vec<f64> {
+fn material_areas(model: &carmesh::Model) -> Vec<f64> {
     let mut areas = vec![0.0f64; model.materials.len()];
     for part in &model.parts {
         for triangle in &part.triangles {
@@ -382,7 +332,7 @@ fn finish_confidence(name: &str, kind: Finish) -> f32 {
 
 /// How a steering wheel or needle usually turns. All `nodes` turn together; the wheel lies on its column, which is
 /// read from its shape.
-pub fn usual_turn(model: &studio_mesh::Model, fit: &studio_mesh::Fit, nodes: &[&String], kind: Kind) -> Turn {
+pub fn usual_turn(model: &carmesh::Model, fit: &carmesh::Fit, nodes: &[&String], kind: Kind) -> Turn {
     match kind {
         Kind::SteeringWheel => Turn {
             pivot: None,
@@ -406,7 +356,7 @@ pub fn usual_turn(model: &studio_mesh::Model, fit: &studio_mesh::Fit, nodes: &[&
 }
 
 fn named_wheels(glb: &[u8], fit: &MeshFit) -> Result<(Wheels, BTreeMap<String, f32>), Vec<Problem>> {
-    let model = studio_mesh::read_glb(glb).map_err(|e| vec![mesh_problem(e)])?;
+    let model = carmesh::read_glb(glb).map_err(|e| vec![mesh_problem(e)])?;
     let mut groups: BTreeMap<&str, Vec<&Part>> = BTreeMap::new();
     for part in &model.parts {
         if let Some(slot) = wheel_slot(&part.name) {
@@ -497,7 +447,7 @@ fn comment_map(document: &mut toml_edit::DocumentMut, table: &str, confidence: &
 }
 
 /// The direction in which a round, flat shape is thinnest, towards the back of the car.
-fn flat_side(model: &studio_mesh::Model, fit: &studio_mesh::Fit, nodes: &[&String]) -> Option<[f32; 3]> {
+fn flat_side(model: &carmesh::Model, fit: &carmesh::Fit, nodes: &[&String]) -> Option<[f32; 3]> {
     let points: Vec<[f64; 3]> = model
         .parts
         .iter()
@@ -550,9 +500,9 @@ mod tests {
             })
             .collect();
         let name = "ring".to_string();
-        let part = studio_mesh::Part { name: name.clone(), positions, ..Default::default() };
-        let model = studio_mesh::Model { parts: vec![part], ..Default::default() };
-        let fit = studio_mesh::Fit { scale: 1.0, turn: [0.0; 3], r#move: [0.0; 3] };
+        let part = carmesh::Part { name: name.clone(), positions, ..Default::default() };
+        let model = carmesh::Model { parts: vec![part], ..Default::default() };
+        let fit = carmesh::Fit { scale: 1.0, turn: [0.0; 3], r#move: [0.0; 3] };
         let axis = usual_turn(&model, &fit, &[&name], Kind::SteeringWheel).axis;
         for (found, wanted) in axis.iter().zip([0.0, lean.sin(), -lean.cos()]) {
             assert!((found - wanted).abs() < 0.001, "{axis:?}");

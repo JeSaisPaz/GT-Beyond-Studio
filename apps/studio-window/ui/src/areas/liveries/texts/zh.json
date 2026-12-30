@@ -1,0 +1,21 @@
+{
+  "liveries.title": "车辆涂装",
+  "liveries.add": "新建涂装",
+  "liveries.livery": "涂装",
+  "liveries.name": "名称",
+  "liveries.car": "车辆",
+  "liveries.none": "为游戏中的车辆上色",
+  "liveries.noneNote": "选择一辆车，换上颜色，再加上条纹、图形、文字和图片。模组只包含你的涂装：车辆本身来自每位玩家自己的游戏。",
+  "liveries.addNote": "原车保持不变，你的车会在旁边出售。",
+  "liveries.soldNote": "游戏会在原车的销售处以“{car} · {name}”出售它。",
+  "liveries.loading": "正在从你的游戏读取车辆",
+  "liveries.own": "保留游戏的漆面和贴纸",
+  "liveries.ownNote": "你的图层覆盖在游戏原本的漆面上。选择颜色即可重新喷涂整辆车。",
+  "liveries.oneColourNote": "整个车身都是这个颜色，位于你的图层下方。",
+  "liveries.trimNote": "游戏中这辆车只有一种颜色，因此饰件也可能被一起喷涂。",
+  "liveries.stickersNote": "游戏原有的号码和赞助商标志会保留。请用你自己的图层盖住它们。",
+  "liveries.test": "在游戏中测试",
+  "liveries.remove": "删除涂装",
+  "liveries.race": "比赛中的样子",
+  "liveries.racing": "正在绘制比赛中的车辆"
+}

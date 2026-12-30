@@ -22,6 +22,9 @@ const DATA_SCRIPT: &str = "scripts/studio/data.ts";
 
 const MOST_TILES: usize = 8;
 
+/// The library of the first GT Beyond that paints liveries and reads all of the car files made here.
+const NEWEST: (u64, u64) = gtcar::SINCE;
+
 /// What goes into the finished mod beside the author's own files.
 #[derive(Default)]
 pub struct Stage {
@@ -31,6 +34,9 @@ pub struct Stage {
     statements: String,
     /// Id and file of each menu tile, in the order the game gets them.
     tiles: Vec<(String, String)>,
+    /// An area made something that only a GT Beyond from [`NEWEST`] on can use. The finished mod asks for that one then,
+    /// unless its author asks for more: an older one says so to the player, and does not load half of a mod.
+    pub newest: bool,
     pub warnings: Vec<Problem>,
 }
 
@@ -115,6 +121,9 @@ fn stage(studio: &Studio, project: &Path) -> Result<Vec<Problem>, Vec<Problem>> 
     if !stage.permissions.is_empty() {
         let every: BTreeSet<String> = known.permissions.iter().cloned().chain(stage.permissions).collect();
         manifest = set("mod.toml", &manifest, &[Key::Name("permissions".into())], &json!(every))?;
+    }
+    if stage.newest && !known.asks_for(NEWEST) {
+        manifest = set("mod.toml", &manifest, &[Key::Name("api".into())], &json!(format!("^{}.{}", NEWEST.0, NEWEST.1)))?;
     }
     if !stage.statements.trim().is_empty() {
         stage.files.insert(DATA_SCRIPT.into(), data_script(&stage.imports, &stage.statements, known.data_entry.as_deref())?.into());
@@ -306,7 +315,7 @@ fn run(studio: &Studio, project: &Path, command: &str) -> Answer {
     let found: Vec<gtmod::json::Diagnostic> = serde_json::from_value(said["diagnostics"].clone()).unwrap_or_default();
     // Files are named as in the project; the copy has the same names.
     let base = target.to_string_lossy().replace('\\', "/") + "/";
-    problems.extend(found.into_iter().map(Problem::from).map(|mut p| {
+    problems.extend(found.into_iter().map(studio_core::of_gtmod).map(|mut p| {
         p.file = p.file.map(|f| f.replace('\\', "/").replace(&base, ""));
         if p.code.starts_with("W_") { p.warning() } else { p }
     }));

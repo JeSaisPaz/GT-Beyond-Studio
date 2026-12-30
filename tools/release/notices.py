@@ -58,6 +58,9 @@ def main():
         add(f"{crate['name']} {crate['version']} ({crate['license']})", files)
         if not files:
             parts.append(f"{crate['name']} {crate['version']}: {crate['license']} (the crate carries no licence file)")
+        if crate["name"] == "carpaint":
+            add("DejaVu Sans", licence_files(folder / "assets"))
+            add("xatlas", licence_files(folder.parent.parent / "third_party/xatlas"))
     typescript = STAGE / "kit/node_modules/typescript"
     add("TypeScript", [typescript / "LICENSE.txt", typescript / "ThirdPartyNoticeText.txt"])
     for f in map(Path, args[1:]):

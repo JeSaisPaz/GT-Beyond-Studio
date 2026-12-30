@@ -18,10 +18,11 @@ studio-import = { path = "../studio-import" }
 studio-lang = { path = "../studio-lang" }
 studio-media = { path = "../studio-media" }
 studio-menus = { path = "../studio-menus" }
-studio-mesh = { path = "../studio-mesh" }
-studio-psp = { path = "../studio-psp" }
-studio-render = { path = "../studio-render" }
-studio-paint = { path = "../studio-paint" }
+carmesh.workspace = true
+carread.workspace = true
+carrender.workspace = true
+carpaint.workspace = true
+gtcar.workspace = true
 gtcore.workspace = true
 # Where the system keeps the user's documents (MIT or Apache-2.0).
 dirs = "7"
@@ -35,7 +36,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml_edit = { version = "0.25", features = ["serde"] }
 
+# These start themselves as the helper that reads pictures and cars.
 [[test]]
-# It starts itself as the helper that reads pictures.
+name = "liveries"
+harness = false
+
+[[test]]
 name = "publish"
 harness = false

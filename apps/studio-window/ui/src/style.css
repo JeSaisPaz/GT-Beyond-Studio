@@ -8,6 +8,7 @@
 @import "./areas/sounds/sounds.css";
 @import "/areas/data/data.css";
 @import "/areas/paint/paint.css";
+@import "/areas/liveries/liveries.css";
 @font-face { font-family: "GT Beyond Wide"; src: url("/fonts/GTBeyondWide-Regular.ttf"); font-weight: 400; }
 @font-face { font-family: "GT Beyond Wide"; src: url("/fonts/GTBeyondWide-Medium.ttf"); font-weight: 600; }
 /* Chinese, which it has no shapes for. */
@@ -271,7 +272,7 @@ textarea { width: 100%; padding: 4px 8px; font: inherit; color: var(--value); ba
 .ready { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .ready .icon { color: var(--good); }
 .changes li { padding: 2px 0; }
-.doing { display: flex; flex-direction: column; gap: 8px; }
+.doing { display: flex; flex-direction: column; gap: 8px; min-width: 240px; }
 .doing progress { width: 100%; height: 8px; accent-color: var(--chosen); }
 .doing .address span { user-select: text; overflow-wrap: anywhere; color: var(--value); }
 .version.approved .fact b { color: var(--good); }

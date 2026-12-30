@@ -15,6 +15,7 @@ the workspace's heavy-job wrapper.
 
 ```sh
 export CARGO_BUILD_JOBS=4 JOBS=4
+export GT_BEYOND_HOME=/path/to/data/of/a/built/GT-Beyond   # the tests of liveries paint cars of the game
 # Optional: export HEAVY=/path/to/heavy.sh GT_SEVEN_ZIP=/path/to/7z NSISDIR=/path/to/nsis
 tools/release/release.sh --gt-source /path/to/GT-PSP-Decomp --out /path/to/output
 ```
@@ -29,13 +30,15 @@ The script downloads the two official Node.js archives named in `tools/release/p
 their SHA-256 hashes before unpacking them. TypeScript comes from the source checkout's pinned npm
 lockfile. It then:
 
-1. builds `gtstudio` and the window, stages their runtime `kit/`, and makes the NSIS setup;
-2. unpacks that setup with 7z, checks the programs, Node, compiler, declarations, TypeScript and
+1. installs the source's script compiler (`npm ci` in its `tools/adhoc`) and runs the tests of liveries, none of which may
+   be skipped here;
+2. builds `gtstudio` and the window, stages their runtime `kit/`, and makes the NSIS setup;
+3. unpacks that setup with 7z, checks the programs, Node, compiler, declarations, TypeScript and
    notices, and runs `public_check.py`;
-3. builds and extracts the AppImage in the container, checks the same content and its newest glibc
+4. builds and extracts the AppImage in the container, checks the same content and its newest glibc
    requirement, records the Ubuntu source package of every bundled system library, and runs the
    public check again;
-4. writes both finished files and `SHA256SUMS` in the output folder.
+5. writes both finished files and `SHA256SUMS` in the output folder.
 
 `public_check.py` also receives the Studio, source and home folders as forbidden builder paths. It
 looks for those paths, generic home-folder paths in our programs and scripts, private keys, tokens,
@@ -79,6 +82,9 @@ check. Logs, a screenshot and the JSON answers stay in the output folder.
 the programs on Windows as part of this lane. A later desktop pass still needs to try installation,
 the window, a project build, update and uninstall on Windows; none of those is proved by the
 cross-build.
+
+Before publishing, open the window itself on Windows with a project and see a car appear (**Liveries**, or **Cars** and
+Import a model). The command line does not prove it: up to 0.2.0 the window could not read a file there.
 
 ## 5. Updates and publication (the owner's last steps)
 

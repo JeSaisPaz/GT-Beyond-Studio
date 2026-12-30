@@ -3,7 +3,7 @@ pub mod game;
 use std::collections::BTreeMap;
 
 use studio_core::car::{About, CarFile, Colour, Data, Fit, Kind, Material, Turn, Wheel, Wheels};
-use studio_mesh::{Material as GlbMaterial, Model, Part, Triangle};
+use carmesh::{Material as GlbMaterial, Model, Part, Triangle};
 
 pub const PAINT: u32 = 0;
 pub const GLASS: u32 = 1;
@@ -75,7 +75,7 @@ pub fn model() -> Model {
 }
 
 pub fn small_car() -> Vec<u8> {
-    studio_mesh::write_glb(&model())
+    carmesh::write_glb(&model())
 }
 
 pub fn png() -> Vec<u8> {
@@ -84,35 +84,6 @@ pub fn png() -> Vec<u8> {
     let mut bytes = std::io::Cursor::new(Vec::new());
     image::DynamicImage::ImageRgba8(image).write_to(&mut bytes, image::ImageFormat::Png).unwrap();
     bytes.into_inner()
-}
-
-pub fn textured_car() -> Vec<u8> {
-    let mut model = model();
-    model.glb.root.insert("images".into(), serde_json::json!([{ "mimeType": "image/png" }]));
-    model.glb.root.insert("textures".into(), serde_json::json!([{ "source": 0 }]));
-    model.glb.image_bytes = vec![Some(png())];
-    model.parts[0].uvs = model.parts[0].positions.iter().map(|position| [position[0], position[1]]).collect();
-    let transform = serde_json::json!({
-        "scale": [2.0, 3.0],
-        "rotation": std::f32::consts::FRAC_PI_2,
-        "offset": [0.5, -1.0]
-    });
-    let texture = || serde_json::json!({ "index": 0, "extensions": { "KHR_texture_transform": transform.clone() } });
-    model.materials[PAINT as usize].extra = Some(serde_json::json!({
-        "pbrMetallicRoughness": {
-            "baseColorTexture": texture(),
-            "metallicRoughnessTexture": texture()
-        },
-        "normalTexture": texture(),
-        "extensions": { "KHR_materials_clearcoat": { "clearcoatFactor": 1.0 } }
-    }));
-    model.materials[GLASS as usize].extra = Some(serde_json::json!({
-        "extensions": { "KHR_materials_transmission": { "transmissionFactor": 1.0 } }
-    }));
-    model.materials[LIGHT as usize].extra = Some(serde_json::json!({
-        "extensions": { "KHR_materials_emissive_strength": { "emissiveStrength": 3.0 } }
-    }));
-    studio_mesh::write_glb(&model)
 }
 
 pub fn wheel(centre: [f32; 3], node: &str) -> Wheel {

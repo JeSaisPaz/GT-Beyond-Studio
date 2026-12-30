@@ -10,12 +10,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use studio_blender::Event;
-use studio_car::Shown;
+use carpaint::{Built, Shown};
 use studio_core::car::{check_id, new_text, BrandFile, CarFile, Kind};
 use studio_core::set::{set, Key};
 use studio_core::{files, Change, Problem, Result, E_EXISTS, E_MISSING, E_VALUE};
-use studio_mesh::{Fit, FitWish, SplitHow};
-use studio_render::{Camera, RenderOptions};
+use carmesh::{Fit, FitWish, SplitHow};
+use carrender::{Camera, RenderOptions};
 
 use crate::build::Stage;
 use crate::{game, value, Answer, Studio};
@@ -281,7 +281,7 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
             let project = studio.project()?;
             let (text, data) = read_car(&project, &car)?;
             let glb = read_model(&project, &car)?;
-            let wheels = studio_mesh::guess_wheels(&glb, &fit_of(&data)).map_err(mesh)?;
+            let wheels = carmesh::guess_wheels(&glb, &fit_of(&data)).map_err(mesh)?;
             let confidence = wheels.confidence;
             let text = put(&car, &text, &["wheels"], wheels_json(&wheels))?;
             let mut done = studio.commit("find_wheels", &car, vec![Change::put(car_file(&car), text)])?;
@@ -289,23 +289,23 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
             Ok(done)
         }
         Do::RepairModel { car } => change_model(studio, "repair_model", &car, |glb| {
-            let (glb, report) = studio_mesh::repair(glb).map_err(mesh)?;
+            let (glb, report) = carmesh::repair(glb).map_err(mesh)?;
             Ok((glb, serde_json::to_value(report).unwrap_or_default()))
         }),
         Do::SimplifyModel { car, triangles } => change_model(studio, "simplify_model", &car, |glb| {
-            Ok((studio_mesh::simplify(glb, triangles).map_err(mesh)?, Value::Null))
+            Ok((carmesh::simplify(glb, triangles).map_err(mesh)?, Value::Null))
         }),
         Do::SplitPart { car, part, by } => {
             let how = match by {
                 SplitBy::Material => SplitHow::Material,
                 SplitBy::Pieces => SplitHow::Pieces,
             };
-            change_model(studio, "split_part", &car, |glb| Ok((studio_mesh::split(glb, &part, how).map_err(mesh)?, Value::Null)))
+            change_model(studio, "split_part", &car, |glb| Ok((carmesh::split(glb, &part, how).map_err(mesh)?, Value::Null)))
         }
         Do::MakeSimplerVersions { car } => {
             let project = studio.project()?;
             read_car(&project, &car)?;
-            let lods = studio_mesh::make_lods(&read_model(&project, &car)?).map_err(mesh)?;
+            let lods = carmesh::make_lods(&read_model(&project, &car)?).map_err(mesh)?;
             let files = lods.into_iter().enumerate().map(|(n, glb)| Change::put(simpler_file(&car, n + 1), glb));
             studio.commit("make_simpler_versions", &car, files.collect())
         }
@@ -323,19 +323,7 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
                 Some(built) => Shown::read(built)?.glb(colour.unwrap_or(1).saturating_sub(1))?,
                 None => read_model(&project, &car)?,
             };
-            let camera = match from.unwrap_or(Side::ThreeQuarterFront) {
-                Side::Front => Camera::Front,
-                Side::Rear => Camera::Rear,
-                Side::Left => Camera::Left,
-                Side::Right => Camera::Right,
-                Side::Top => Camera::Top,
-                Side::ThreeQuarterFront => Camera::ThreeQuarterFront,
-                Side::ThreeQuarterRear => Camera::ThreeQuarterRear,
-                Side::Wheel => Camera::Wheel,
-                Side::Interior => Camera::Interior,
-                Side::List => Camera::List,
-            };
-            let png = picture_of(&glb, camera, part)?;
+            let png = picture_of(&glb, camera(from.unwrap_or(Side::ThreeQuarterFront)), part)?;
             if let Some(out) = &out {
                 files::write_atomic(out, &png)?;
             }
@@ -343,6 +331,21 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
         }
         Do::OpenInBlender { car } => open_in_blender(studio, car),
         Do::BlenderState => studio.keep(blender_state),
+    }
+}
+
+pub(super) fn camera(from: Side) -> Camera {
+    match from {
+        Side::Front => Camera::Front,
+        Side::Rear => Camera::Rear,
+        Side::Left => Camera::Left,
+        Side::Right => Camera::Right,
+        Side::Top => Camera::Top,
+        Side::ThreeQuarterFront => Camera::ThreeQuarterFront,
+        Side::ThreeQuarterRear => Camera::ThreeQuarterRear,
+        Side::Wheel => Camera::Wheel,
+        Side::Interior => Camera::Interior,
+        Side::List => Camera::List,
     }
 }
 
@@ -391,7 +394,7 @@ pub(super) fn read_model(project: &Path, car: &str) -> Result<Vec<u8>> {
     Ok(glb)
 }
 
-fn check_model(glb: &[u8]) -> Result<()> {
+pub(super) fn check_model(glb: &[u8]) -> Result<()> {
     studio_import::Helper::default().check_model(glb).map(|_| ()).map_err(|e| Problem::new(&e.code, e.message))
 }
 
@@ -406,7 +409,7 @@ pub(super) fn read_car(project: &Path, car: &str) -> std::result::Result<(String
     Ok((text, data))
 }
 
-fn mesh(e: studio_mesh::Error) -> Problem {
+fn mesh(e: carmesh::Error) -> Problem {
     Problem::new(&e.code, e.message)
 }
 
@@ -414,7 +417,7 @@ pub(super) fn fit_of(car: &CarFile) -> Fit {
     Fit { scale: car.fit.scale, turn: car.fit.turn, r#move: car.fit.shift }
 }
 
-fn wheels_json(wheels: &studio_mesh::Wheels) -> Value {
+fn wheels_json(wheels: &carmesh::Wheels) -> Value {
     json!({ "fl": wheels.fl, "fr": wheels.fr, "rl": wheels.rl, "rr": wheels.rr })
 }
 
@@ -458,12 +461,12 @@ fn set_up(studio: &Studio, car: &str, length: Option<f32>) -> Answer {
     let project = studio.project()?;
     let (mut text, data) = read_car(&project, car)?;
     let glb = read_model(&project, car)?;
-    let own = longest(&studio_mesh::read_glb(&glb).map_err(mesh)?);
+    let own = longest(&carmesh::read_glb(&glb).map_err(mesh)?);
     let wish = FitWish { length: length.unwrap_or(if USUAL_LENGTH.contains(&own) { own } else { FitWish::default().length }) };
     let mut warnings = Vec::new();
 
     let fit = if data.fit == Default::default() || length.is_some() {
-        let fit = studio_mesh::fit(&glb, &wish).map_err(mesh)?;
+        let fit = carmesh::fit(&glb, &wish).map_err(mesh)?;
         text = put(car, &text, &["fit"], json!({ "scale": fit.scale, "turn": fit.turn, "move": fit.r#move }))?;
         fit
     } else {
@@ -591,70 +594,54 @@ fn speed_in(name: &str) -> Option<u32> {
     digits.parse().ok().filter(|rpm| (200..=20_000).contains(rpm))
 }
 
-fn extras_kind(material: &studio_mesh::Material) -> Option<&str> {
-    material.extra.as_ref()?["extras"]["kind"].as_str()
-}
-
-/// What a material of a game's car looks like in one of its colours.
-struct Look {
-    material: String,
-    /// Counted from 0.
-    colour: usize,
-    place: usize,
-    picture: Vec<u8>,
-}
-
-impl Look {
-    fn file(&self) -> String {
-        format!("colours/{}-{}.png", self.colour + 1, self.place)
-    }
-}
-
-/// The importer gives a material of its own to each colour: `Paint 4 colour 1`, `Paint 4 colour 2` ... The first stays in
-/// the model as `Paint 4`, the pictures of the others come out.
-fn take_looks(model: &mut studio_mesh::Model, colours: usize) -> Vec<Look> {
-    let picture = |material: &studio_mesh::Material| {
-        let texture = material.extra.as_ref()?["pbrMetallicRoughness"]["baseColorTexture"]["index"].as_u64()?;
-        let image = model.glb.root.get("textures")?[texture as usize]["source"].as_u64()?;
-        let png = model.glb.image_bytes.get(image as usize)?.as_ref()?;
-        // Its alpha is not meant to be seen, but a paint design lies over the paint by it.
-        let mut solid = std::io::Cursor::new(Vec::new());
-        let opaque = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgb8();
-        opaque.write_to(&mut solid, image::ImageFormat::Png).ok()?;
-        Some(solid.into_inner())
-    };
-    // shortcut: something see-through (the edge of a lamp's cover) keeps the look of the first colour, because paint in a
-    // .gtcar cannot be cut out; worth more only when the format can.
-    let see_through = |material: &studio_mesh::Material| material.extra.as_ref().is_some_and(|extra| !extra["alphaMode"].is_null());
-    let mut looks = Vec::new();
-    let mut kept = Vec::new();
-    let mut places = vec![None; model.materials.len()];
-    for (n, material) in model.materials.iter().enumerate() {
-        let look = material.name.rsplit_once(" colour ").and_then(|(name, n)| Some((name, n.parse::<usize>().ok()?.checked_sub(1)?)));
-        match look {
-            Some((name, colour)) if colour > 0 && colour < colours && !see_through(material) => looks.extend(picture(material).map(|picture| Look {
-                material: name.to_string(),
-                colour,
-                place: n,
-                picture,
-            })),
-            Some((_, colour)) if colour > 0 => {}
-            other => {
-                places[n] = Some(kept.len() as u32);
-                let name = other.map_or(material.name.as_str(), |(name, _)| name).to_string();
-                kept.push(studio_mesh::Material { name, ..material.clone() });
-            }
+/// Copies of the game's cars that a Studio up to 0.2 made do not say which colour each picture shows. The game's car does,
+/// if it is installed here; else `copy_problem` warns.
+pub(crate) fn mark_copies(studio: &Studio) {
+    let Ok(project) = studio.project() else { return };
+    for entry in files::list(&project).map(|all| studio_core::project::cars(&project, &all)).unwrap_or_default() {
+        if let Ok(Some((name, changes))) = marked_copy(studio, &project, &entry.id) {
+            // A folder that cannot be written stays as it is.
+            let _ = studio.commit("mark_copy", &name, changes);
         }
     }
-    model.materials = kept;
-    for triangle in model.parts.iter_mut().flat_map(|part| &mut part.triangles) {
-        triangle.material = triangle.material.and_then(|n| places.get(n as usize).copied().flatten());
+}
+
+fn marked_copy(studio: &Studio, project: &Path, id: &str) -> std::result::Result<Option<(String, Vec<Change>)>, Vec<Problem>> {
+    let (mut text, data) = read_car(project, id)?;
+    let glb = read_model(project, id)?;
+    if carpaint::paint_of(&glb, &data)? != (carpaint::Paint::OldCopy { pictures: true }) {
+        return Ok(None);
     }
-    model.glb.root.remove("extensions");
-    if let Some(used) = model.glb.root.get_mut("extensionsUsed").and_then(Value::as_array_mut) {
-        used.retain(|name| name != "KHR_materials_variants");
+    let read = |file: &str| files::read_if(project, &format!("cars/{id}/{file}")).ok().flatten();
+    let game = super::liveries::files_of(studio, &data.car.like)?;
+    // What the answer comes from. It takes half a second, and every command opens the project.
+    let designs: Vec<_> = data.colours.iter().flat_map(|colour| &colour.design).map(|(material, file)| (material, file, read(file).map(|png| gtcore::sha256_hex(&png)))).collect();
+    let asked = json!([env!("CARGO_PKG_VERSION"), game.sha256(), gtcore::sha256_hex(&glb), data.materials, data.parts, data.wheels, designs]);
+    let unknown = studio.folder.join("unknown-copies").join(gtcore::sha256_hex(asked.to_string().as_bytes()));
+    if unknown.exists() {
+        return Ok(None);
     }
-    looks
+    let (game, fresh) = copied(game)?;
+    let Some(marked) = carpaint::mark_copy(&glb, &data, &game, &fresh, &read)? else {
+        // Only to save time.
+        let _ = files::write_atomic(&unknown, b"");
+        return Ok(None);
+    };
+    let mut changes = vec![Change::put(model_file(id), marked.glb)];
+    for look in marked.missed {
+        let key = [Key::Name("colours".into()), Key::Place(look.colour), Key::Name("design".into()), Key::Name(look.material)];
+        text = set(&car_file(id), &text, &key, &json!(look.file))?;
+        changes.push(Change::put(format!("cars/{id}/{}", look.file), look.png));
+    }
+    changes.push(Change::put(car_file(id), text));
+    Ok(Some((data.car.name, changes)))
+}
+
+/// A car of the game, and it with all of its colours as the files of a project.
+fn copied(files: carread::CarFiles) -> std::result::Result<(carread::GameCar, carpaint::Copied), Problem> {
+    let car = studio_import::Helper::default().convert_car(files).map_err(|e| Problem::new(&e.code, e.message))?;
+    let copy = carpaint::copied(&car, &car.menu, car.car.colours.len())?;
+    Ok((car.car, copy))
 }
 
 fn add_game_car(studio: &Studio, id: &str, name: &str, from: &str) -> Answer {
@@ -663,41 +650,20 @@ fn add_game_car(studio: &Studio, id: &str, name: &str, from: &str) -> Answer {
     if files::read_if(&studio.project()?, &file)?.is_some() {
         return Err(Problem::new(E_EXISTS, format!("There is a car {id} already.")).at(file).into());
     }
-    let game = game::find(&studio.settings())?;
-    let read = studio_psp::car_files(&game.data, from).map_err(|e| Problem::new(&e.code, e.message))?;
-    let car = studio_import::Helper::default().convert_car(read).map_err(|e| Problem::new(&e.code, e.message))?;
-
-    let wheels: Map<String, Value> = car
-        .wheels
-        .iter()
-        .map(|w| (w.name.clone(), json!({ "centre": w.centre, "radius": w.radius, "width": w.width, "parts": w.parts })))
-        .collect();
-    let mut parts = json!(car.parts);
-    if let Some(parts) = parts.as_object_mut() {
-        parts.retain(|_, kind| kind != "body");
-    }
-    let glb = car.models.first().ok_or_else(|| Problem::new(E_MISSING, "The game has no model of this car."))?;
-    let mut model = studio_mesh::read_glb(glb).map_err(mesh)?;
-    let looks = take_looks(&mut model, car.car.colours.len());
-    let colours = car.car.colours.iter().enumerate().map(|(n, c)| {
-        let design: BTreeMap<&str, String> = looks.iter().filter(|look| look.colour == n).map(|look| (look.material.as_str(), look.file())).collect();
-        json!({ "name": c.name, "colour": c.colour, "metallic": 0.3, "design": design })
-    });
-    let colours: Vec<Value> = colours.collect();
+    let (_, copy) = copied(super::liveries::files_of(studio, from)?)?;
     let mut text = new_text(name, from, None);
-    for (key, to) in [("eye", json!(car.eye)), ("wheels", json!(wheels)), ("parts", parts), ("colours", json!(colours))] {
+    for (key, to) in [
+        ("eye", json!(copy.car.eye)),
+        ("wheels", json!(copy.car.wheels)),
+        ("parts", json!(copy.car.parts)),
+        ("materials", json!(copy.car.materials)),
+        ("colours", json!(copy.car.colours)),
+    ] {
         text = put(id, &text, &[key], to)?;
     }
-    for material in &model.materials {
-        // The importer knows them from the game's own files; what looks different in each colour can only be paint.
-        let kind = if looks.iter().any(|look| look.material == material.name) { Some("paint") } else { extras_kind(material) };
-        if let Some(kind) = kind {
-            text = put(id, &text, &["materials", &material.name], json!({ "kind": kind }))?;
-        }
-    }
     // The near model is as light as another car's simplest one: it needs no simpler ones.
-    let mut changes = vec![Change::put(file, text), Change::put(model_file(id), studio_mesh::write_glb(&model))];
-    changes.extend(looks.into_iter().map(|look| Change::put(format!("cars/{id}/{}", look.file()), look.picture)));
+    let mut changes = vec![Change::put(file, text), Change::put(model_file(id), copy.glb)];
+    changes.extend(copy.looks.into_iter().map(|look| Change::put(format!("cars/{id}/{}", look.file), look.png)));
     studio.commit("add_game_car", name, changes)
 }
 
@@ -723,7 +689,7 @@ fn mark_parts(studio: &Studio, car: &str, names: &[String], kind: Kind) -> Answe
         let held = nodes.iter().find_map(|name| turns.get(*name).cloned());
         let turn = match held {
             Some(turn) => turn,
-            None => studio_car::usual_turn(&studio_mesh::read_glb(&read_model(&project, car)?).map_err(mesh)?, &fit_of(&data), &nodes, kind),
+            None => studio_car::usual_turn(&carmesh::read_glb(&read_model(&project, car)?).map_err(mesh)?, &fit_of(&data), &nodes, kind),
         };
         for name in nodes {
             turns.insert(name.clone(), turn.clone());
@@ -735,7 +701,7 @@ fn mark_parts(studio: &Studio, car: &str, names: &[String], kind: Kind) -> Answe
 }
 
 /// The longest side of the box around a model: its length, however it lies.
-fn longest(model: &studio_mesh::Model) -> f32 {
+fn longest(model: &carmesh::Model) -> f32 {
     let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
     for point in model.parts.iter().flat_map(|part| &part.positions) {
         for axis in 0..3 {
@@ -825,6 +791,9 @@ pub fn build(studio: &Studio, project: &Path, stage: &mut Stage) -> std::result:
                 Ok(built) => {
                     stage.warnings.extend(built.warnings);
                     for (name, content) in built.files {
+                        if name.ends_with(".gtcar") || name.ends_with(".gtpaint") {
+                            stage.newest |= gtcar::is_newer(&content).map_err(|e| Problem::new("E_CAR_BUILD", e.to_string()).at(&car_file(&entry.id)))?;
+                        }
                         car_bytes = car_bytes.saturating_add(content.len());
                         stage.put(format!("cars/{name}"), content);
                     }
@@ -860,7 +829,7 @@ pub fn build(studio: &Studio, project: &Path, stage: &mut Stage) -> std::result:
     let catalogue = game::find(&studio.settings()).ok().and_then(|game| game.catalogue().ok());
     for (id, car) in cars.iter().filter(|(id, _)| with_model.contains(id)) {
         let like = catalogue.as_ref().and_then(|catalogue| catalogue.car(&car.car.like)).filter(|like| like.wheelbase > 0);
-        let warning = like.and_then(|like| studio_car::wheelbase_warning(car, f32::from(like.wheelbase) / 1000.0));
+        let warning = like.and_then(|like| carpaint::wheelbase_warning(car, f32::from(like.wheelbase) / 1000.0));
         stage.warnings.extend(warning.map(|warning| warning.at(&car_file(id))));
     }
     let options = studio_car::ScriptOptions { catalogue: catalogue.as_ref(), api_1_3 };
@@ -870,9 +839,9 @@ pub fn build(studio: &Studio, project: &Path, stage: &mut Stage) -> std::result:
 }
 
 /// A picture at the size the game takes for its lists of cars.
-fn picture_of(glb: &[u8], camera: Camera, part: Option<String>) -> Result<Vec<u8>> {
+pub(super) fn picture_of(glb: &[u8], camera: Camera, part: Option<String>) -> Result<Vec<u8>> {
     let options = RenderOptions { width: 896, height: 672, camera, part, ..Default::default() };
-    studio_render::render_bytes(glb, &options).and_then(|picture| picture.encode_png()).map_err(|e| Problem::new(&e.code, e.message))
+    carrender::render_bytes(glb, &options).and_then(|picture| picture.encode_png()).map_err(|e| Problem::new(&e.code, e.message))
 }
 
 /// What was built last of a car, kept in `build/cars/<id>/` beside the files themselves: pictures take seconds to pack, and
@@ -885,7 +854,7 @@ struct Kept {
     warnings: Vec<Problem>,
 }
 
-fn build_model(project: &Path, id: &str, car: &CarFile) -> std::result::Result<studio_car::Built, Vec<Problem>> {
+fn build_model(project: &Path, id: &str, car: &CarFile) -> std::result::Result<Built, Vec<Problem>> {
     let mut key = format!("{} {}", env!("CARGO_PKG_VERSION"), files::read_text(project, &car_file(id))?);
     for entry in files::under(project, &format!("cars/{id}"))?.iter().filter(|file| !file.ends_with("/car.toml")) {
         key += &format!("{entry} {}\n", gtcore::sha256_hex(&files::read(project, entry)?));
@@ -900,7 +869,7 @@ fn build_model(project: &Path, id: &str, car: &CarFile) -> std::result::Result<s
         let plain = |name: &str| !name.contains('/') && files::resolve(project, &format!("cars/{id}/{name}")).is_ok();
         let read = |name: String| if plain(&name) { Ok((name.clone(), files::read_outside(&folder.join(&name))?)) } else { Err(Problem::default()) };
         if let Ok(files) = kept.files.into_iter().map(read).collect::<Result<_>>() {
-            return Ok(studio_car::Built { files, warnings: kept.warnings });
+            return Ok(Built { files, warnings: kept.warnings });
         }
     }
     let mut built = pack_model(project, id, car)?;
@@ -919,14 +888,16 @@ fn build_model(project: &Path, id: &str, car: &CarFile) -> std::result::Result<s
     Ok(built)
 }
 
-fn pack_model(project: &Path, id: &str, car: &CarFile) -> std::result::Result<studio_car::Built, Vec<Problem>> {
+fn pack_model(project: &Path, id: &str, car: &CarFile) -> std::result::Result<Built, Vec<Problem>> {
     let mut glb = read_model(project, id)?;
-    let (designed, pictures, laid_out) = super::paint::finished(&glb, car, project)?;
-    if let Some(flat) = laid_out {
-        glb = flat;
+    let mut warnings: Vec<Problem> = super::paint::copy_problem(id, &glb, car)?.into_iter().collect();
+    let (mut designed, mut pictures) = (car.clone(), Vec::new());
+    if let Some(painted) = super::paint::finished(id, &glb, car, project)? {
+        (designed, pictures, glb) = (painted.car, painted.pictures, painted.model);
+        warnings.extend(painted.warnings);
     }
     let mut levels = Vec::new();
-    if !super::paint::has_layers(car) {
+    if pictures.is_empty() {
         for file in simpler(project, id)? {
             let glb = files::read(project, &file)?;
             check_model(&glb)?;
@@ -946,9 +917,9 @@ fn pack_model(project: &Path, id: &str, car: &CarFile) -> std::result::Result<st
         }
         problem
     };
-    let built = studio_car::build_car(id, &designed, &glb, &levels, &picture);
+    let built = carpaint::build_car(id, &designed, &glb, &levels, &picture);
     built
-        .map(|built| studio_car::Built { warnings: built.warnings.into_iter().map(place).collect(), ..built })
+        .map(|built| Built { warnings: warnings.into_iter().chain(built.warnings.into_iter().map(place)).collect(), ..built })
         .map_err(|problems| problems.into_iter().map(place).collect())
 }
 

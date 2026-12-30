@@ -61,6 +61,7 @@
   white-space: nowrap;
 }
 
+:has(> .paint-band) .view-hint { bottom: 92px; }
 .paint-facts { top: 12px; bottom: auto; }
 
 /* The list of layers of a design. */
@@ -90,6 +91,8 @@
   border-radius: 3px;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
 }
+.pick .paint-thumb:not(.icon) { flex: none; display: grid; place-items: center; width: 48px; height: 48px; overflow: hidden; background: repeating-conic-gradient(#2b2f32 0 25%, #1c1e20 0 50%) 0 0 / 12px 12px; border-radius: 3px; }
+.paint-thumb img { max-width: 100%; max-height: 100%; }
 .paint-layer-name { flex: none; min-width: 56px; }
 .paint-layer em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--value); font-size: 12px; }
 
@@ -104,3 +107,4 @@
 }
 .paint-layer-panel > h4 { font-weight: 400; font-size: 13px; color: var(--ink); }
 .paint-layer-panel > .buttons { margin-top: 0; }
+.paint-unseen { flex: none; color: var(--warn); }

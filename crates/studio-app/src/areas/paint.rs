@@ -1,20 +1,21 @@
-//! Paint: colours and designs (pictures, text, stripes) on a car's paint. Their places are in the car's finished space.
-//! `studio-paint` draws them into one picture that the view shows and the build writes beside the car.
+//! Paint: colours and designs (pictures, text, stripes, shapes) on a car's paint. Their places are in the car's finished
+//! space. `carpaint` draws them into one picture that the view shows and the build writes beside the car. The layers of a
+//! livery (`liveries`) are changed by the same commands.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use studio_core::car::{CarFile, Colour, Finish};
-use studio_core::set::{set, Key};
-use studio_core::{files, Change, Problem, E_VALUE};
-use studio_paint::{Layer, PaintDesign, MAX_COLOURS, MAX_LAYERS};
+use studio_core::set::{dotted, set, Key};
+use studio_core::{files, Change, Problem, E_USAGE, E_VALUE};
+use carpaint::{cover, dressed, flat, has_pictures, laid_out, lost_holes, marked, paint_of, pick, shows_colour, BakeResult, Flat, Layer, LayerKind, PaintDesign, Ray, Shape, MAX_COLOURS, MAX_LAYERS};
 
 use crate::{Answer, Studio};
 
-use super::cars;
+use super::{cars, liveries};
 
 type Problems = Vec<Problem>;
 
@@ -22,6 +23,10 @@ type Problems = Vec<Problem>;
 pub const USUAL: u32 = 2048;
 pub const MAXIMUM: u32 = 4096;
 pub const PREVIEW: u32 = 2048;
+/// The smallest picture that shows which layers nobody sees.
+const CHECK: u32 = 512;
+/// Metres, of a new text of one line.
+const TEXT_HEIGHT: f64 = 0.25;
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -62,10 +67,24 @@ pub fn texture_size(project: &Path) -> Result<u32, Problem> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Do {
-    /// Prepare the model for paint designs: lay out its paint surface once so pictures and text have a clean place.
+    /// Prepare the model for paint designs: lay out its paint surface once so pictures and text have a clean place. A model
+    /// whose paint has pictures stays as it is.
     PreparePaint {
         /// Id of the car.
         car: String,
+    },
+    /// For the window's view: the model of a car that wears the pictures of `paint_preview`, in base64, megabytes of it. Null
+    /// when that is the project's own.
+    ShowPaint {
+        /// Id of the car.
+        car: String,
+    },
+    /// Whether the picture that an author's own model has on its paint covers the colours, as in the game, or every colour is
+    /// seen in its place. The picture stays in the model; `prepare_paint` says as `picture` whether there is one that covers.
+    KeepPaintPicture {
+        /// Id of the car.
+        car: String,
+        keep: bool,
     },
     /// Add a colour to a car's row of colours, at the end; the first colour takes the place of the untouched
     /// "Standard" colour that `set_up_car` puts there from the model's paint.
@@ -111,30 +130,41 @@ pub enum Do {
         /// Its new place, from 0.
         to: usize,
     },
-    /// Add a sticker, a stripe or a text to a colour's paint design.
+    /// Add a picture, stripes, a text or a shape to the design of a car's colour or of a livery.
     AddLayer {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
-        /// "picture", "stripes" or "text".
-        kind: String,
-        /// PNG file inside the project, for a sticker.
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
+        /// picture, stripes, text or shape.
+        #[schemars(with = "String")]
+        kind: LayerKind,
+        /// PNG file inside the project, for a picture; of a livery one in `liveries/` (`add_livery_picture`).
         #[serde(default)]
         file: Option<String>,
         /// Words of a text.
         #[serde(default)]
         text: Option<String>,
-        /// Colour of the stripes or the text, as #rrggbb.
+        /// Of a shape: circle, ring, square, triangle or star; it fills its size.
+        #[serde(default)]
+        #[schemars(with = "Option<String>")]
+        shape: Option<Shape>,
+        /// Colour of stripes, a text or a shape, as #rrggbb.
         #[serde(default)]
         paint: Option<String>,
-        /// Centre of the layer in the car's space, in metres; the middle of the car if absent.
+        /// Centre of the layer in the car's space, in metres: x to the car's left, y up, z to its front. If absent, the
+        /// middle of the side that `direction` looks to: the roof, a door, the bonnet. A layer reaches at most 0.4 m deep.
         #[serde(default)]
         position: Option<[f64; 3]>,
-        /// Outward direction of the layer; up if absent.
+        /// Outward direction of the layer; up if absent. [1, 0, 0] is the car's left side.
         #[serde(default)]
         direction: Option<[f64; 3]>,
-        /// Width and height in metres; 0.5 by 0.5 if absent.
+        /// Width and height in metres; made for the kind if absent.
         #[serde(default)]
         size: Option<[f64; 2]>,
         /// Degrees about the direction.
@@ -152,10 +182,15 @@ pub enum Do {
     },
     /// Move a sticker, stripe or text over the body of the car.
     MoveLayer {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
         /// Place of the layer from 0.
         layer: usize,
         /// New centre on the car, in metres.
@@ -165,12 +200,32 @@ pub enum Do {
         #[serde(default)]
         direction: Option<[f64; 3]>,
     },
+    /// Change the words of a text. Its width follows, so that the letters keep their shape.
+    WriteLayer {
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
+        /// Place of the layer from 0.
+        layer: usize,
+        text: String,
+    },
     /// Turn a sticker, stripe or text about its outward direction.
     TurnLayer {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
         /// Place of the layer from 0.
         layer: usize,
         /// Degrees, as the car shows it.
@@ -178,10 +233,15 @@ pub enum Do {
     },
     /// Change the width and height of a sticker, stripe or text.
     ScaleLayer {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
         /// Place of the layer from 0.
         layer: usize,
         /// Width and height in metres.
@@ -189,10 +249,15 @@ pub enum Do {
     },
     /// Show a sticker, stripe or text also on the other side of the car, or stop.
     MirrorLayer {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
         /// Place of the layer from 0.
         layer: usize,
         /// Also on the other side.
@@ -200,34 +265,49 @@ pub enum Do {
     },
     /// Remove a sticker, stripe or text from a colour's paint design.
     RemoveLayer {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
         /// Place of the layer from 0.
         layer: usize,
     },
     /// Move a layer earlier or later in the list, so that it lies over or under the others.
     ReorderLayer {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
         /// Place of the layer from 0.
         layer: usize,
         /// Its new place, from 0.
         to: usize,
     },
-    /// Bake a colour of a car, or a design that is not saved yet, to a PNG for the view.
+    /// Bake a colour of a car or a livery, or a design that is not saved yet, to a PNG for the view.
     PaintPreview {
-        /// Id of the car.
-        car: String,
-        /// Place of the colour from 0.
-        colour: usize,
+        /// Id of the car; `colour` goes with it.
+        #[serde(default)]
+        car: Option<String>,
+        /// Place of the car's colour from 0.
+        #[serde(default)]
+        colour: Option<usize>,
+        /// Id of a livery, in place of `car` and `colour`.
+        #[serde(default)]
+        livery: Option<String>,
         /// Layers that take the place of the saved ones while the author drags or types; the colour lies under them.
         #[serde(default)]
         layers: Option<Vec<Value>>,
-        /// Colour of the paint, as it shows while the author picks it.
+        /// Colour of the paint, as it shows while the author picks it; a livery has it alone under its layers.
         #[serde(default)]
         paint: Option<String>,
         #[serde(default)]
@@ -243,21 +323,77 @@ pub enum Do {
 pub fn run(studio: &Studio, command: Do) -> Answer {
     match command {
         Do::PreparePaint { car } => prepare(studio, &car),
+        Do::ShowPaint { car } => show(studio, &car),
+        Do::KeepPaintPicture { car, keep } => {
+            let project = studio.project()?;
+            let (_, data) = cars::read_car(&project, &car)?;
+            let glb = cars::read_model(&project, &car)?;
+            if !matches!(paint_of(&glb, &data)?, carpaint::Paint::Picture { .. }) {
+                return Err(Problem::new(E_VALUE, "The paint of this car has no picture of its own that covers the colours.").key("car").into());
+            }
+            studio.commit("keep_paint_picture", &data.car.name, vec![Change::put(cars::model_file(&car), cover(&glb, &data, keep)?)])
+        }
         Do::AddColour { car, name, paint, metallic, pearl } => add_colour(studio, &car, name.as_deref(), paint.as_deref(), metallic, pearl),
         Do::RemoveColour { car, colour } => remove_colour(studio, &car, colour),
         Do::CopyColour { car, colour, name } => copy_colour(studio, &car, colour, name.as_deref()),
         Do::MoveColour { car, colour, to } => move_colour(studio, &car, colour, to),
-        Do::AddLayer { car, colour, kind, file, text, paint, position, direction, size, turn, mirror, opacity, count } => {
-            add_layer(studio, &car, colour, &kind, file.as_deref(), text.as_deref(), paint.as_deref(), position, direction, size, turn, mirror, opacity, count)
+        Do::AddLayer { car, colour, livery, kind, file, text, shape, paint, position, direction, size, turn, mirror, opacity, count } => {
+            let mut layer = Layer { kind, file, text, shape, colour: paint, position, direction, size, ..Layer::base("") };
+            layer.turn = turn.unwrap_or(layer.turn);
+            layer.mirror = mirror.unwrap_or(layer.mirror);
+            layer.opacity = opacity.unwrap_or(layer.opacity);
+            layer.count = count.unwrap_or(layer.count);
+            Design::of(studio, car, colour, livery)?.add(studio, layer)
         }
-        Do::MoveLayer { car, colour, layer, position, direction } => move_layer(studio, &car, colour, layer, position, direction),
-        Do::TurnLayer { car, colour, layer, turn } => turn_layer(studio, &car, colour, layer, turn),
-        Do::ScaleLayer { car, colour, layer, size } => scale_layer(studio, &car, colour, layer, size),
-        Do::MirrorLayer { car, colour, layer, also } => mirror_layer(studio, &car, colour, layer, also),
-        Do::RemoveLayer { car, colour, layer } => remove_layer(studio, &car, colour, layer),
-        Do::ReorderLayer { car, colour, layer, to } => reorder_layer(studio, &car, colour, layer, to),
-        Do::PaintPreview { car, colour, layers, paint, metallic, pearl, size } => {
-            preview(studio, &car, colour, layers.as_deref(), paint.as_deref(), metallic, pearl, size)
+        Do::MoveLayer { car, colour, livery, layer, position, direction } => {
+            let mut design = Design::of(studio, car, colour, livery)?;
+            for (field, value) in [("position", position), ("direction", direction)] {
+                if let Some(value) = value {
+                    design.set(layer, field, json!(value))?;
+                }
+            }
+            design.placed(studio, "move_layer", layer)
+        }
+        Do::WriteLayer { car, colour, livery, layer, text } => {
+            let mut design = Design::of(studio, car, colour, livery)?;
+            let held = design.layer(layer)?;
+            let (Some(old), Some([width, height])) = (held.text.filter(|_| held.kind == LayerKind::Text), held.size) else {
+                return Err(Problem::new(E_VALUE, "This layer is not a text.").key("layer").into());
+            };
+            drawable(&text)?;
+            let width = round(width * carpaint::text_shape(&text) / carpaint::text_shape(&old));
+            design.set(layer, "text", json!(text))?;
+            design.set(layer, "size", json!([width, height]))?;
+            design.save(studio, "write_layer")
+        }
+        Do::TurnLayer { car, colour, livery, layer, turn } => Design::of(studio, car, colour, livery)?.change(studio, "turn_layer", layer, "turn", json!(turn)),
+        Do::ScaleLayer { car, colour, livery, layer, size } => Design::of(studio, car, colour, livery)?.change(studio, "scale_layer", layer, "size", json!(size)),
+        Do::MirrorLayer { car, colour, livery, layer, also } => {
+            let mut design = Design::of(studio, car, colour, livery)?;
+            design.layer(layer)?;
+            design.layers[layer].mirror = also;
+            // All of it anew: in a car's file it may have the old name `mirrored`.
+            design.set_list()?;
+            design.save(studio, "mirror_layer")
+        }
+        Do::RemoveLayer { car, colour, livery, layer } => {
+            let mut design = Design::of(studio, car, colour, livery)?;
+            design.layer(layer)?;
+            design.layers.remove(layer);
+            design.set_list()?;
+            design.save(studio, "remove_layer")
+        }
+        Do::ReorderLayer { car, colour, livery, layer, to } => {
+            let mut design = Design::of(studio, car, colour, livery)?;
+            design.layer(layer)?;
+            design.layer(to)?;
+            let one = design.layers.remove(layer);
+            design.layers.insert(to, one);
+            design.set_list()?;
+            design.save(studio, "reorder_layer")
+        }
+        Do::PaintPreview { car, colour, livery, layers, paint, metallic, pearl, size } => {
+            preview(studio, &Place::of(car, colour, livery)?, &Trial { layers, paint, metallic, pearl }, size)
         }
     }
 }
@@ -281,16 +417,6 @@ pub fn check(file: &str, text: &str) -> Problems {
     problems
 }
 
-fn problem(found: studio_paint::Problem) -> Problem {
-    let mut problem = Problem::new(&found.code, found.message);
-    problem.key = found.key;
-    problem
-}
-
-fn problems(found: Vec<studio_paint::Problem>) -> Problems {
-    found.into_iter().map(problem).collect()
-}
-
 fn locate(file: &str, colour: usize, mut problem: Problem) -> Problem {
     problem.key = Some(match problem.key.take() {
         Some(key) if key.starts_with("layers") => format!("colours.{colour}.{key}"),
@@ -300,7 +426,7 @@ fn locate(file: &str, colour: usize, mut problem: Problem) -> Problem {
     problem.at(file)
 }
 
-/// The colour with its layers as `studio-paint` has them: the colour itself lies under them.
+/// The colour with its layers as `carpaint` has them: the colour itself lies under them.
 fn design(colour: &Colour, layers: Option<&[Value]>) -> std::result::Result<PaintDesign, Problems> {
     let mut all = vec![Layer::base(colour.colour.get(..7).unwrap_or("#ffffff"))];
     let raw: Vec<Value> = match layers {
@@ -313,8 +439,8 @@ fn design(colour: &Colour, layers: Option<&[Value]>) -> std::result::Result<Pain
         })?;
         all.push(layer);
     }
-    let design = PaintDesign { layers: all, metallic: colour.metallic.into(), pearl: colour.pearl.into() };
-    let found = studio_paint::check_design(&design);
+    let design = PaintDesign { layers: all, metallic: colour.metallic.into(), pearl: colour.pearl.into(), over_original: false };
+    let found = carpaint::check_design(&design);
     if found.is_empty() {
         return Ok(design);
     }
@@ -333,7 +459,7 @@ fn design(colour: &Colour, layers: Option<&[Value]>) -> std::result::Result<Pain
                 "" => format!("layers.{}", index - 1),
                 field => format!("layers.{}.{field}", index - 1),
             });
-            Some(problem(found))
+            Some(found)
         })
         .collect())
 }
@@ -348,27 +474,6 @@ fn prefix(colour: usize, found: Problems) -> Problems {
     }).collect()
 }
 
-/// The GLB as `studio-paint` wants it: in the car's space, with what the author calls paint marked as paint.
-fn marked(glb: &[u8], car: &CarFile) -> std::result::Result<Vec<u8>, Problems> {
-    Ok(Glb::read(glb)?.marked(car)?.write()?)
-}
-
-/// The model with its paint laid out flat, so that every spot of the paint has a place of its own in the picture. `None`
-/// when it is laid out already.
-pub fn laid_out(glb: &[u8], car: &CarFile) -> std::result::Result<Option<Vec<u8>>, Problems> {
-    let source = Glb::read(glb)?;
-    let marked = source.marked(car)?.write()?;
-    // A small picture of nothing but the colour: the baker looks at the layout first and makes one if it has to.
-    let plain = PaintDesign { layers: vec![Layer::base("#ffffff")], ..Default::default() };
-    let done = studio_paint::bake_preview(&marked, &plain, Path::new(".")).map_err(problems)?;
-    if !done.unwrapped && done.uv_set == 0 {
-        return Ok(None);
-    }
-    let mut flat = if done.unwrapped { Glb::read(&done.model)? } else { source.marked(car)? };
-    flat.unmark(&source.json, car, done.uv_set);
-    Ok(Some(flat.write()?))
-}
-
 /// After a new model comes in: the paint surface gets its clean layout again when the car has layers.
 pub fn relayout(glb: Vec<u8>, car: &CarFile) -> std::result::Result<Vec<u8>, Problems> {
     if !has_layers(car) {
@@ -377,26 +482,34 @@ pub fn relayout(glb: Vec<u8>, car: &CarFile) -> std::result::Result<Vec<u8>, Pro
     Ok(laid_out(&glb, car)?.unwrap_or(glb))
 }
 
-/// For the build: the car with a finished picture in place of layers, and those pictures by the name they have there.
-/// Also says whether the model had to be laid out and returned anew for the build.
-pub fn finished(glb: &[u8], car: &CarFile, folder: &Path) -> std::result::Result<(CarFile, Vec<(String, Vec<u8>)>, Option<Vec<u8>>), Problems> {
-    if !has_layers(car) {
-        return Ok((car.clone(), Vec::new(), None));
+/// For the build: what [`finished`] makes of a car with layers.
+pub struct Painted {
+    /// With a finished picture in place of layers.
+    pub car: CarFile,
+    /// Those pictures, by the names the car has for them.
+    pub pictures: Vec<(String, Vec<u8>)>,
+    /// With its paint laid out for them.
+    pub model: Vec<u8>,
+    pub warnings: Problems,
+}
+
+/// `None` for a car that has every colour in its pictures already.
+pub fn finished(id: &str, glb: &[u8], car: &CarFile, folder: &Path) -> std::result::Result<Option<Painted>, Problems> {
+    let mut finished = !has_layers(car);
+    for colour in &car.colours {
+        finished = finished && shows_colour(glb, car, colour)? != Some(false);
     }
-    let size = texture_size(folder).map_err(|problem| vec![problem])?;
-    let (source, updated) = match laid_out(glb, car)? {
-        Some(new) => (new.clone(), Some(new)),
-        None => (glb.to_vec(), None),
-    };
-    let marked = marked(&source, car)?;
+    if finished {
+        return Ok(None);
+    }
+    let size = texture_size(folder)?;
+    let own = has_pictures(glb, car)?;
+    let paint = Paint { own, flat: flat(glb, car, own)? };
     let mut done = car.clone();
-    let mut pictures = Vec::new();
-    for (n, colour) in done.colours.iter_mut().enumerate().filter(|(_, colour)| !colour.layers.is_empty()) {
-        let design = design(colour, None).map_err(|found| prefix(n, found))?;
-        let baked = studio_paint::bake_image(&marked, &design, folder, size).map_err(problems).map_err(|found| prefix(n, found))?;
-        if baked.unwrapped {
-            return Err(prefix(n, vec![Problem::new("E_PAINT_UV", "The paint surface of this model was not laid out yet. Open Paint once to prepare it.")]));
-        }
+    let (mut pictures, mut warnings) = (Vec::new(), Vec::new());
+    for (n, colour) in done.colours.iter_mut().enumerate().filter(|(_, colour)| own || !colour.layers.is_empty()) {
+        let baked = paint.bake(folder, id, car, n, colour, None, size).map_err(|found| prefix(n, found))?;
+        warnings.extend(baked.unseen.iter().map(|layer| not_seen(&cars::car_file(id), &layers_of(n), layer - 1)));
         let name = format!("design {n}.png");
         pictures.push((name.clone(), baked.png));
         colour.design = car
@@ -407,7 +520,128 @@ pub fn finished(glb: &[u8], car: &CarFile, folder: &Path) -> std::result::Result
             .collect();
         colour.layers.clear();
     }
-    Ok((done, pictures, updated))
+    Ok(Some(Painted { car: done, pictures, model: paint.flat.model, warnings }))
+}
+
+/// Said of a car that an older Studio copied from the game, when it cannot be mended here (`cars::mark_copies`).
+pub fn copy_problem(id: &str, glb: &[u8], car: &CarFile) -> std::result::Result<Option<Problem>, Problems> {
+    let text = "The windows and lamps of this car are closed with paint: an older Studio did that when Paint was opened. Copy the car from the game again to have them back.";
+    let of = |code, text| Some(Problem::new(code, text).at(cars::model_file(id)).warning());
+    if lost_holes(glb, car)? {
+        return Ok(of("W_PAINT_HOLES", text));
+    }
+    let text = "An older Studio copied this car from the game, and the model does not say which colour its pictures show: a new colour may not be seen on it. Open the mod where GT Beyond is installed, or copy the car from the game again.";
+    Ok(if matches!(paint_of(glb, car)?, carpaint::Paint::OldCopy { .. }) { of("W_PAINT_OLD_COPY", text) } else { None })
+}
+
+/// The paint of one of the mod's cars, ready to be painted.
+struct Paint {
+    /// It has pictures of its own. They keep the layout of the model in the project, so the painted picture gets another
+    /// one, and `flat.model` is what wears it.
+    own: bool,
+    flat: Flat,
+}
+
+impl Paint {
+    /// The picture of the colour at `at`, which `colour` is or may become: its layers over the pictures it has, or over the
+    /// colour alone, if a copy of a game's car has it in another one than the game.
+    fn bake(&self, project: &Path, id: &str, car: &CarFile, at: usize, colour: &Colour, layers: Option<&[Value]>, size: u32) -> std::result::Result<BakeResult, Problems> {
+        let mut design = design(colour, layers)?;
+        if !self.own || shows_colour(&self.flat.model, car, colour)? == Some(false) {
+            return Ok(carpaint::bake_image(&self.flat.marked.0, &design, project, size)?);
+        }
+        design.over_original = true;
+        let read = |name: &str| files::read_if(project, &format!("cars/{id}/{name}")).ok().flatten();
+        Ok(carpaint::bake_image(&dressed(&self.flat, car, at, &read)?.0, &design, project, size)?)
+    }
+}
+
+/// The last car that was painted: the view asks for it with every move of a layer.
+#[derive(Default)]
+struct Kept(Option<(String, Paint)>);
+
+/// Lends the paint of a car of the mod to `work`.
+fn with_paint<R>(studio: &Studio, project: &Path, id: &str, car: &CarFile, work: impl FnOnce(&Paint) -> std::result::Result<R, Problems>) -> std::result::Result<R, Problems> {
+    let glb = files::read(project, &cars::model_file(id))?;
+    let mut key = gtcore::sha256_hex(&glb);
+    let named: Vec<bool> = car.colours.iter().map(|colour| colour.design.is_empty()).collect();
+    key += &json!([car.fit, car.materials, named]).to_string();
+    studio.keep(|kept: &mut Kept| {
+        if kept.0.as_ref().is_none_or(|(held, _)| *held != key) {
+            kept.0 = None;
+            cars::check_model(&glb)?;
+            let own = has_pictures(&glb, car)?;
+            let flat = if own { flat(&glb, car, true)? } else { Flat { marked: marked(&glb, car)?, model: Vec::new() } };
+            kept.0 = Some((key, Paint { own, flat }));
+        }
+        work(&kept.0.as_ref().expect("just made").1)
+    })
+}
+
+fn layers_of(colour: usize) -> Vec<Key> {
+    vec![name_key("colours"), Key::Place(colour), name_key("layers")]
+}
+
+fn not_seen(file: &str, list: &[Key], layer: usize) -> Problem {
+    let key = dotted(&[list, &[Key::Place(layer)]].concat());
+    let text = format!("Nobody sees the layer {} of the design: it lies beside the car, or on glass. Move it onto the paint.", layer + 1);
+    Problem::new("W_PAINT_UNSEEN", text).at(file).key(key).warning()
+}
+
+/// What a command wants to see before it is saved.
+#[derive(Default)]
+struct Trial {
+    layers: Option<Vec<Value>>,
+    paint: Option<String>,
+    metallic: Option<f64>,
+    pearl: Option<f64>,
+}
+
+/// The design of `place` as a picture for the view.
+fn bake(studio: &Studio, project: &Path, place: &Place, trial: &Trial, size: u32) -> std::result::Result<BakeResult, Problems> {
+    match place {
+        Place::Colour(car, index) => {
+            let (_, data) = cars::read_car(project, car)?;
+            let mut colour = colour_of(&data, *index)?.clone();
+            colour.colour = trial.paint.clone().unwrap_or(colour.colour);
+            colour.metallic = trial.metallic.map_or(colour.metallic, |value| value as f32);
+            colour.pearl = trial.pearl.map_or(colour.pearl, |value| value as f32);
+            with_paint(studio, project, car, &data, |paint| {
+                let baked = paint.bake(project, car, &data, *index, &colour, trial.layers.as_deref(), size);
+                baked.map_err(|found| prefix(*index, found).into_iter().map(|problem| problem.at(cars::car_file(car))).collect())
+            })
+        }
+        Place::Livery(livery) => {
+            let (_, held) = liveries::read(project, livery)?;
+            let layers = match &trial.layers {
+                Some(layers) => layers.clone(),
+                None => held.layers.iter().map(|layer| json!(layer)).collect(),
+            };
+            let over_original = held.over_original && trial.paint.is_none();
+            let colour = trial.paint.clone().unwrap_or_else(|| held.base.clone());
+            let base = Colour { name: String::new(), colour, metallic: 0.0, pearl_colour: None, pearl: 0.0, design: Default::default(), layers: Vec::new() };
+            let place = |found: Problems| found.into_iter().map(|mut problem| {
+                problem.key = problem.key.map(|key| key.replacen("layers.", "layer.", 1));
+                problem.at(liveries::file_of(livery))
+            }).collect::<Problems>();
+            let design = PaintDesign { over_original, ..design(&base, Some(&layers)).map_err(place)? };
+            liveries::with_car(studio, &held, |car| carpaint::bake_image(&car.marked.0, &design, project, size).map_err(place))
+        }
+    }
+}
+
+/// The layers of a livery that nobody sees.
+pub(super) fn unseen(studio: &Studio, livery: &str) -> std::result::Result<Problems, Problems> {
+    let place = Place::Livery(livery.into());
+    Ok(told(&place, &bake(studio, &studio.project()?, &place, &Trial::default(), CHECK)?))
+}
+
+fn told(place: &Place, baked: &BakeResult) -> Problems {
+    let (file, list) = match place {
+        Place::Colour(car, colour) => (cars::car_file(car), layers_of(*colour)),
+        Place::Livery(livery) => (liveries::file_of(livery), vec![name_key("layer")]),
+    };
+    baked.unseen.iter().map(|layer| not_seen(&file, &list, layer - 1)).collect()
 }
 
 fn name_key(name: &str) -> Key {
@@ -435,17 +669,6 @@ fn put_checked(car: &str, text: &str, key: &[Key], value: &Value) -> std::result
         return Err(found);
     }
     Ok(next)
-}
-
-fn checked_layer(colour: &Colour, index: usize, layer: usize) -> std::result::Result<(), Problems> {
-    if colour.layers.is_empty() {
-        return Err(vec![Problem::new(E_VALUE, "This colour has no paint design yet.").key(format!("colours.{index}"))]);
-    }
-    if layer >= colour.layers.len() {
-        return Err(vec![Problem::new(E_VALUE, "That sticker, stripe or text is not in this design.")
-            .key(format!("colours.{index}.layers.{layer}"))]);
-    }
-    Ok(())
 }
 
 /// Whether a car's colour is still the one `set_up_car` took from the model's paint, so nothing of the author is lost.
@@ -558,162 +781,207 @@ fn picture_size(project: &Path, file: &str) -> [f64; 2] {
     }
 }
 
-fn add_layer(
-    studio: &Studio,
-    car: &str,
-    colour: usize,
-    kind: &str,
-    file: Option<&str>,
-    text: Option<&str>,
-    paint: Option<&str>,
-    position: Option<[f64; 3]>,
-    direction: Option<[f64; 3]>,
-    size: Option<[f64; 2]>,
-    turn: Option<f64>,
-    mirror: Option<bool>,
-    opacity: Option<f64>,
-    count: Option<usize>,
-) -> Answer {
-    let project = studio.project()?;
-    let (car_text, data) = cars::read_car(&project, car)?;
-    let Some(held) = data.colours.get(colour) else {
-        return Err(Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour").into());
-    };
-    let position = position.unwrap_or([0.0, 0.0, 0.0]);
-    let direction = direction.unwrap_or([0.0, 1.0, 0.0]);
-    let size = match size {
-        Some(size) => size,
-        None if kind == "picture" => picture_size(&project, file.unwrap_or_default()),
-        None => [0.5, 0.5],
-    };
-    let mut layer = match kind {
-        "picture" => Layer::picture(file.unwrap_or_default(), position, direction, size),
-        "stripes" => Layer::stripes(paint.unwrap_or("#ffffff"), position, direction, size, count.unwrap_or(2)),
-        "text" => Layer::text(text.unwrap_or_default(), position, direction, size),
-        other => return Err(Problem::new(E_VALUE, format!("Use picture, stripes or text for a layer, not \"{other}\".")).key("kind").into()),
-    };
-    if kind == "text" {
-        if let Some(paint) = paint {
-            layer.colour = Some(paint.to_string());
+/// Whose layers a command is about.
+#[derive(Clone)]
+enum Place {
+    /// The colour at a place of the row of a car of the mod.
+    Colour(String, usize),
+    Livery(String),
+}
+
+impl Place {
+    fn of(car: Option<String>, colour: Option<usize>, livery: Option<String>) -> std::result::Result<Place, Problem> {
+        match (car, colour, livery) {
+            (Some(car), Some(colour), None) => Ok(Place::Colour(car, colour)),
+            (None, None, Some(livery)) => Ok(Place::Livery(livery)),
+            _ => Err(Problem::new(E_USAGE, "Name a `car` and its `colour`, or a `livery`.")),
         }
     }
-    if let Some(turn) = turn {
-        layer.turn = turn;
-    }
-    if let Some(mirror) = mirror {
-        layer.mirror = mirror;
-    }
-    if let Some(opacity) = opacity {
-        layer.opacity = opacity;
-    }
-    let mut layers: Vec<Map<String, Value>> = held.layers.clone();
-    // The paint itself is the first layer of the finished design; the file holds only the layers over it.
-    if layers.len() + 1 >= MAX_LAYERS {
-        return Err(Problem::new(E_VALUE, format!("A colour has at most {} stickers, stripes or texts.", MAX_LAYERS - 1)).key("layers").into());
-    }
-    let value = serde_json::to_value(&layer).map_err(|e| Problem::io(cars::car_file(car), e))?;
-    layers.push(value.as_object().cloned().unwrap_or_default());
-    let file_name = cars::car_file(car);
-    let layers_value = serde_json::to_value(&layers).map_err(|e| Problem::io(&file_name, e))?;
-    let mut next = set(&file_name, &car_text, &[name_key("colours"), Key::Place(colour), name_key("layers")], &layers_value)?;
-    // The saved picture of a colour now lies under the layers; the layers make the picture.
-    if !held.design.is_empty() {
-        next = set(&file_name, &next, &[name_key("colours"), Key::Place(colour), name_key("design")], &Value::Null)?;
-    }
-    commit_text(studio, car, next, "add_layer")
 }
 
-fn move_layer(studio: &Studio, car: &str, colour: usize, layer: usize, position: Option<[f64; 3]>, direction: Option<[f64; 3]>) -> Answer {
-    let project = studio.project()?;
-    let (text, data) = cars::read_car(&project, car)?;
-    let Some(held) = data.colours.get(colour) else {
-        return Err(Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour").into());
-    };
-    checked_layer(held, colour, layer)?;
-    let key = |field: &str| vec![name_key("colours"), Key::Place(colour), name_key("layers"), Key::Place(layer), name_key(field)];
-    let mut next = text;
-    if let Some(position) = position {
-        next = put_checked(car, &next, &key("position"), &json!(position))?;
+/// The layers of a colour or of a livery, and the file they are in.
+struct Design {
+    project: PathBuf,
+    place: Place,
+    /// What the history calls it.
+    about: String,
+    file: String,
+    text: String,
+    /// Where the list of layers is in `text`.
+    list: Vec<Key>,
+    layers: Vec<Layer>,
+}
+
+impl Design {
+    fn of(studio: &Studio, car: Option<String>, colour: Option<usize>, livery: Option<String>) -> std::result::Result<Design, Problems> {
+        let project = studio.project()?;
+        let place = Place::of(car, colour, livery)?;
+        Ok(match &place {
+            Place::Colour(car, colour) => {
+                let (text, data) = cars::read_car(&project, car)?;
+                let held = colour_of(&data, *colour)?;
+                let layers = held.layers.iter().map(|layer| serde_json::from_value(Value::Object(layer.clone())));
+                let layers = layers.collect::<std::result::Result<_, _>>().map_err(|e| Problem::new(E_VALUE, format!("A layer is not valid: {e}")).at(cars::car_file(car)))?;
+                Design { about: car.clone(), file: cars::car_file(car), text, list: layers_of(*colour), layers, project, place }
+            }
+            Place::Livery(livery) => {
+                let (text, held) = liveries::read(&project, livery)?;
+                Design { about: held.name, file: liveries::file_of(livery), text, list: vec![name_key("layer")], layers: held.layers, project, place }
+            }
+        })
     }
-    if let Some(direction) = direction {
-        next = put_checked(car, &next, &key("direction"), &json!(direction))?;
+
+    fn layer(&self, at: usize) -> std::result::Result<Layer, Problem> {
+        self.layers.get(at).cloned().ok_or_else(|| {
+            let key = [&self.list[..], &[Key::Place(at)]].concat();
+            Problem::new(E_VALUE, format!("This design has no layer {at}.")).at(&self.file).key(dotted(&key))
+        })
     }
-    commit_text(studio, car, next, "move_layer")
-}
 
-fn turn_layer(studio: &Studio, car: &str, colour: usize, layer: usize, turn: f64) -> Answer {
-    let project = studio.project()?;
-    let (text, data) = cars::read_car(&project, car)?;
-    let Some(held) = data.colours.get(colour) else {
-        return Err(Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour").into());
-    };
-    checked_layer(held, colour, layer)?;
-    let key = [name_key("colours"), Key::Place(colour), name_key("layers"), Key::Place(layer), name_key("turn")];
-    let next = put_checked(car, &text, &key, &json!(turn))?;
-    commit_text(studio, car, next, "turn_layer")
-}
-
-fn scale_layer(studio: &Studio, car: &str, colour: usize, layer: usize, size: [f64; 2]) -> Answer {
-    let project = studio.project()?;
-    let (text, data) = cars::read_car(&project, car)?;
-    let Some(held) = data.colours.get(colour) else {
-        return Err(Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour").into());
-    };
-    checked_layer(held, colour, layer)?;
-    let key = [name_key("colours"), Key::Place(colour), name_key("layers"), Key::Place(layer), name_key("size")];
-    let next = put_checked(car, &text, &key, &json!(size))?;
-    commit_text(studio, car, next, "scale_layer")
-}
-
-fn mirror_layer(studio: &Studio, car: &str, colour: usize, layer: usize, also: bool) -> Answer {
-    let project = studio.project()?;
-    let (text, data) = cars::read_car(&project, car)?;
-    let Some(held) = data.colours.get(colour) else {
-        return Err(Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour").into());
-    };
-    checked_layer(held, colour, layer)?;
-    let key = [name_key("colours"), Key::Place(colour), name_key("layers"), Key::Place(layer), name_key("mirror")];
-    let value = if also { json!(true) } else { Value::Null };
-    let next = put_checked(car, &text, &key, &value)?;
-    commit_text(studio, car, next, "mirror_layer")
-}
-
-fn remove_layer(studio: &Studio, car: &str, colour: usize, layer: usize) -> Answer {
-    let project = studio.project()?;
-    let (text, data) = cars::read_car(&project, car)?;
-    let Some(held) = data.colours.get(colour) else {
-        return Err(Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour").into());
-    };
-    checked_layer(held, colour, layer)?;
-    let mut layers = held.layers.clone();
-    layers.remove(layer);
-    let key = [name_key("colours"), Key::Place(colour), name_key("layers")];
-    let value = serde_json::to_value(&layers).map_err(|e| Problem::io(cars::car_file(car), e))?;
-    let next = put_checked(car, &text, &key, &value)?;
-    commit_text(studio, car, next, "remove_layer")
-}
-
-fn reorder_layer(studio: &Studio, car: &str, colour: usize, layer: usize, to: usize) -> Answer {
-    let project = studio.project()?;
-    let (text, data) = cars::read_car(&project, car)?;
-    let Some(held) = data.colours.get(colour) else {
-        return Err(Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour").into());
-    };
-    checked_layer(held, colour, layer)?;
-    if to >= held.layers.len() {
-        return Err(Problem::new(E_VALUE, "A layer lies in the list of the design, not after it.")
-            .key(format!("colours.{colour}.layers.{to}")).into());
+    fn set(&mut self, layer: usize, field: &str, value: Value) -> std::result::Result<(), Problem> {
+        self.layer(layer)?;
+        let key = [&self.list[..], &[Key::Place(layer), name_key(field)]].concat();
+        self.text = set(&self.file, &self.text, &key, &value)?;
+        Ok(())
     }
-    if layer == to {
-        return commit_text(studio, car, text, "reorder_layer");
+
+    fn set_list(&mut self) -> std::result::Result<(), Problem> {
+        let layers = serde_json::to_value(&self.layers).map_err(|e| Problem::io(&self.file, e))?;
+        self.text = set(&self.file, &self.text, &self.list, &layers)?;
+        Ok(())
     }
-    let mut layers = held.layers.clone();
-    let one = layers.remove(layer);
-    layers.insert(to, one);
-    let key = [name_key("colours"), Key::Place(colour), name_key("layers")];
-    let value = serde_json::to_value(&layers).map_err(|e| Problem::io(cars::car_file(car), e))?;
-    let next = put_checked(car, &text, &key, &value)?;
-    commit_text(studio, car, next, "reorder_layer")
+
+    fn change(mut self, studio: &Studio, what: &str, layer: usize, field: &str, value: Value) -> Answer {
+        self.set(layer, field, value)?;
+        self.save(studio, what)
+    }
+
+    /// One step, if the file is right with it.
+    fn save(self, studio: &Studio, what: &str) -> Answer {
+        let wrong: Problems = studio.check_file(&self.file, &self.text).into_iter().filter(Problem::is_error).collect();
+        if !wrong.is_empty() {
+            return Err(wrong);
+        }
+        studio.commit(what, &self.about, vec![Change::put(self.file, self.text)])
+    }
+
+    /// Saves, and says when the layer at `layer` lies where nobody sees it.
+    fn placed(self, studio: &Studio, what: &str, layer: usize) -> Answer {
+        let (project, place, file, list) = (self.project.clone(), self.place.clone(), self.file.clone(), self.list.clone());
+        let mut done = self.save(studio, what)?;
+        // Without a model or a game nobody can tell.
+        let baked = bake(studio, &project, &place, &Trial::default(), CHECK);
+        if baked.is_ok_and(|baked| baked.unseen.contains(&(layer + 1))) {
+            done["problems"] = json!([not_seen(&file, &list, layer)]);
+        }
+        Ok(done)
+    }
+
+    /// Adds `layer`; what it does not say is made for its kind and the car.
+    fn add(mut self, studio: &Studio, mut layer: Layer) -> Answer {
+        // The paint itself is the first layer of a car's design and not in its file.
+        let most = if matches!(self.place, Place::Livery(_)) { MAX_LAYERS } else { MAX_LAYERS - 1 };
+        if self.layers.len() >= most {
+            return Err(Problem::new(E_VALUE, format!("A design has at most {most} layers.")).at(&self.file).key(dotted(&self.list)).into());
+        }
+        let file = layer.file.clone().unwrap_or_default();
+        let size = match layer.kind {
+            LayerKind::Base => return Err(Problem::new(E_VALUE, "Use picture, stripes, text or shape for a layer.").key("kind").into()),
+            LayerKind::Picture => {
+                if matches!(self.place, Place::Livery(_)) {
+                    self.check_picture(&file)?;
+                }
+                picture_size(&self.project, &file)
+            }
+            LayerKind::Text => {
+                let text = layer.text.as_deref().unwrap_or_default();
+                drawable(text)?;
+                [round((TEXT_HEIGHT * carpaint::text_shape(text)).min(4.0)), TEXT_HEIGHT]
+            }
+            LayerKind::Stripes | LayerKind::Shape => [0.5, 0.5],
+        };
+        if layer.kind != LayerKind::Picture {
+            let usual = if layer.kind == LayerKind::Text { "#000000" } else { "#ffffff" };
+            layer.colour.get_or_insert_with(|| usual.into());
+        }
+        layer.size.get_or_insert(size);
+        let direction = *layer.direction.get_or_insert([0.0, 1.0, 0.0]);
+        if layer.position.is_none() {
+            let places = self.middle(studio, direction).unwrap_or_default();
+            // An open car has little but glass in its middle.
+            let seen: Vec<usize> = places.iter().map(|place| {
+                let trial = Trial { layers: Some(vec![json!(Layer { position: Some(*place), ..layer.clone() })]), ..Trial::default() };
+                bake(studio, &self.project, &self.place, &trial, CHECK).map_or(0, |baked| baked.seen[1])
+            }).collect();
+            let most = seen.iter().max().copied().unwrap_or(0);
+            layer.position = Some(seen.iter().position(|seen| seen * 4 >= most * 3).map_or([0.0; 3], |best| places[best]));
+        }
+        let place = self.layers.len();
+        self.layers.push(layer);
+        self.set_list()?;
+        if let Place::Colour(_, colour) = self.place {
+            // The layers make the picture. Only a copy of a game's car knows for sure that the one it had fits its layout.
+            if !self.is_copy_with_pictures() {
+                self.text = set(&self.file, &self.text, &[name_key("colours"), Key::Place(colour), name_key("design")], &Value::Null)?;
+            }
+        }
+        let mut done = self.placed(studio, "add_layer", place)?;
+        done["layer"] = json!(place);
+        Ok(done)
+    }
+
+    fn is_copy_with_pictures(&self) -> bool {
+        let Place::Colour(car, _) = &self.place else { return false };
+        let (Ok(glb), Ok((_, data))) = (files::read(&self.project, &cars::model_file(car)), cars::read_car(&self.project, car)) else { return false };
+        paint_of(&glb, &data).is_ok_and(|paint| matches!(paint, carpaint::Paint::Game | carpaint::Paint::OldCopy { pictures: true }))
+    }
+
+    /// The launcher looks for the pictures of a livery beside it.
+    fn check_picture(&self, file: &str) -> std::result::Result<(), Problem> {
+        let bytes = if file.starts_with(gtcore::livery::FOLDER) { files::read_if(&self.project, file).ok().flatten() } else { None };
+        let why = match bytes.as_deref().map(gtcore::picture::check_sticker) {
+            Some(Ok(())) => return Ok(()),
+            Some(Err(why)) => why,
+            None => "it is no picture in the folder liveries".into(),
+        };
+        Err(Problem::new("E_PAINT_PATH", format!("\"{file}\" cannot be on a livery: {why}. Bring the picture in with `add_livery_picture`.")).key("file"))
+    }
+
+    /// Where the paint is in the middle of the side that `direction` looks to, and further to the front and the back; `None`
+    /// without a model.
+    fn middle(&self, studio: &Studio, direction: [f64; 3]) -> Option<Vec<[f64; 3]>> {
+        let length = direction.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let out = direction.map(|v| (v / length) as f32);
+        let point = |glb: &[u8]| -> Option<Vec<[f64; 3]>> {
+            let ray = |z: f32| Ray { origin: [out[0] * 20.0, 0.6 + out[1] * 20.0, z + out[2] * 20.0], direction: out.map(|v| -v) };
+            [0.0, 1.2, -1.2].into_iter().map(|z| Some(pick(glb, ray(z)).ok()??.point.map(|v| round(v.into())))).filter(Option::is_some).collect()
+        };
+        match &self.place {
+            Place::Colour(car, _) => point(&marked(&cars::read_model(&self.project, car).ok()?, &CarFile::parse(&self.file, &self.text).ok()?).ok()?.0),
+            Place::Livery(livery) => {
+                let (_, held) = liveries::read(&self.project, livery).ok()?;
+                let found = liveries::with_car(studio, &held, |car| Ok(json!(point(&car.marked.0)))).ok()?;
+                serde_json::from_value(found).ok()
+            }
+        }
+    }
+}
+
+/// Tenths of a millimetre.
+fn round(metres: f64) -> f64 {
+    (metres * 1e4).round() / 1e4
+}
+
+/// Refuses a text with letters that would be empty boxes on the car.
+fn drawable(text: &str) -> std::result::Result<(), Problem> {
+    match carpaint::cannot_draw(text) {
+        Some(letter) => Err(Problem::new("E_PAINT_LETTER", format!("Texts on cars have no picture of \"{letter}\". Use another letter, or put the text on as a picture.")).key("text")),
+        None => Ok(()),
+    }
+}
+
+fn colour_of(car: &CarFile, colour: usize) -> std::result::Result<&Colour, Problem> {
+    car.colours.get(colour).ok_or_else(|| Problem::new(E_VALUE, format!("The car has no colour {colour}.")).key("colour"))
 }
 
 fn prepare(studio: &Studio, car: &str) -> Answer {
@@ -721,7 +989,7 @@ fn prepare(studio: &Studio, car: &str) -> Answer {
     let (_, data) = cars::read_car(&project, car)?;
     let glb = cars::read_model(&project, car)?;
     let Some(flat) = laid_out(&glb, &data)? else {
-        return Ok(json!({ "prepared": false }));
+        return Ok(json!({ "prepared": false, "picture": covering(&glb, &data)? }));
     };
     let mut changes = vec![Change::put(cars::model_file(car), flat)];
     changes.extend(cars::simpler(&project, car)?.into_iter().map(Change::remove));
@@ -730,163 +998,38 @@ fn prepare(studio: &Studio, car: &str) -> Answer {
     Ok(done)
 }
 
-fn preview(
-    studio: &Studio,
-    car: &str,
-    index: usize,
-    layers: Option<&[Value]>,
-    paint: Option<&str>,
-    metallic: Option<f64>,
-    pearl: Option<f64>,
-    size: Option<u32>,
-) -> Answer {
-    let project = studio.project()?;
-    let (_, data) = cars::read_car(&project, car)?;
-    let colour = data.colours.get(index).ok_or_else(|| Problem::new(E_VALUE, format!("The car has no colour {index}.")).key("colour"))?;
+/// Whether the picture of an author's own model covers the colours; null when it has none that could.
+fn covering(glb: &[u8], car: &CarFile) -> std::result::Result<Option<bool>, Problems> {
+    Ok(match paint_of(glb, car)? {
+        carpaint::Paint::Picture { covers } => Some(covers),
+        _ => None,
+    })
+}
+
+fn preview(studio: &Studio, place: &Place, trial: &Trial, size: Option<u32>) -> Answer {
     let size = size.unwrap_or(PREVIEW).clamp(64, PREVIEW);
-    let glb = cars::read_model(&project, car)?;
-    let marked = marked(&glb, &data)?;
-    let mut trial = colour.clone();
-    if let Some(layers) = layers {
-        trial.layers = layers.iter().filter_map(Value::as_object).cloned().collect();
-    }
-    if let Some(paint) = paint {
-        trial.colour = paint.to_string();
-    }
-    if let Some(value) = metallic {
-        trial.metallic = value as f32;
-    }
-    if let Some(value) = pearl {
-        trial.pearl = value as f32;
-    }
-    let design = design(&trial, None).map_err(|found| prefix(index, found).into_iter().map(|problem| {
-        problem.at(cars::car_file(car))
-    }).collect::<Vec<_>>())?;
-    let done = studio_paint::bake_image(&marked, &design, &project, size)
-        .map_err(problems)
-        .map_err(|found| prefix(index, found).into_iter().map(|problem| {
-            problem.at(cars::car_file(car))
-        }).collect::<Vec<_>>())?;
+    let done = bake(studio, &studio.project()?, place, trial, size)?;
+    // In a small picture a small layer can lie between the dots.
+    let problems = if size < CHECK { Vec::new() } else { told(place, &done) };
     Ok(json!({
         "data": base64::engine::general_purpose::STANDARD.encode(&done.png),
         "unwrapped": done.unwrapped,
         "uv_set": done.uv_set,
         "note": done.note,
+        "problems": problems,
     }))
 }
 
-/// A GLB as its JSON and its bytes. `studio-import`'s helper has looked at it before it comes here.
-struct Glb {
-    json: Value,
-    bin: Vec<u8>,
-}
-
-fn list<'a>(json: &'a mut Value, name: &str) -> &'a mut Vec<Value> {
-    if !json[name].is_array() {
-        json[name] = json!([]);
-    }
-    json[name].as_array_mut().expect("just made")
-}
-
-impl Glb {
-    fn read(glb: &[u8]) -> std::result::Result<Glb, Problem> {
-        let wrong = || Problem::new("E_MODEL", "The model is not a GLB file.");
-        let word = |at: usize| glb.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or_else(wrong);
-        let end = 20 + word(12)?;
-        let json = serde_json::from_slice(glb.get(20..end).ok_or_else(wrong)?).map_err(|_| wrong())?;
-        let bin = match word(end) {
-            Ok(length) => glb.get(end + 8..end + 8 + length).ok_or_else(wrong)?.to_vec(),
-            Err(_) => Vec::new(),
-        };
-        Ok(Glb { json, bin })
-    }
-
-    fn write(&self) -> std::result::Result<Vec<u8>, Problem> {
-        let mut json = serde_json::to_vec(&self.json).map_err(|e| Problem::io("model.glb", e))?;
-        json.resize(json.len().next_multiple_of(4), b' ');
-        let bin = self.bin.len().next_multiple_of(4);
-        let word = |n: usize| u32::try_from(n).map(u32::to_le_bytes).map_err(|e| Problem::io("model.glb", e));
-        let mut out = Vec::with_capacity(28 + json.len() + bin);
-        out.extend(b"glTF\x02\0\0\0");
-        out.extend(word(28 + json.len() + bin)?);
-        out.extend(word(json.len())?);
-        out.extend(b"JSON");
-        out.extend(&json);
-        out.extend(word(bin)?);
-        out.extend(b"BIN\0");
-        out.extend(&self.bin);
-        out.resize(28 + json.len() + bin, 0);
-        Ok(out)
-    }
-
-    fn name(&self, material: usize) -> String {
-        self.json["materials"][material]["name"].as_str().map_or_else(|| format!("material_{material}"), str::to_string)
-    }
-
-    /// As `studio-paint` wants it: in the car's space, and with what the author calls paint marked as paint.
-    fn marked(&self, car: &CarFile) -> studio_core::Result<Glb> {
-        let mut json = self.json.clone();
-        for n in 0..list(&mut json, "materials").len() {
-            let kind = if is_paint(car, &self.name(n)) { "paint" } else { "other" };
-            json["materials"][n]["name"] = json!(format!("{n}"));
-            json["materials"][n]["extras"] = json!({ "kind": kind });
-        }
-        let fit = studio_mesh::Fit { scale: car.fit.scale, turn: car.fit.turn, r#move: car.fit.shift };
-        let origin = fit.apply_point([0.0; 3]);
-        let mut matrix = Vec::with_capacity(16);
-        for axis in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
-            let to = fit.apply_point(axis);
-            matrix.extend([to[0] - origin[0], to[1] - origin[1], to[2] - origin[2], 0.0]);
-        }
-        matrix.extend([origin[0], origin[1], origin[2], 1.0]);
-        let scene = json["scene"].as_u64().unwrap_or(0) as usize;
-        let roots = json["scenes"][scene]["nodes"].take();
-        if !roots.is_array() {
-            return Err(Problem::new("E_MODEL", "The model has no scene."));
-        }
-        let nodes = list(&mut json, "nodes");
-        nodes.push(json!({ "matrix": matrix, "children": roots }));
-        let last = nodes.len() - 1;
-        json["scenes"][scene]["nodes"] = json!([last]);
-        Ok(Glb { json, bin: self.bin.clone() })
-    }
-
-    /// Takes the marks out again and makes `set` the one layout of the paint.
-    fn unmark(&mut self, source: &Value, car: &CarFile, set: usize) {
-        let names = Glb { json: source.clone(), bin: Vec::new() };
-        let paint: Vec<bool> = (0..source["materials"].as_array().map_or(0, Vec::len)).map(|n| is_paint(car, &names.name(n))).collect();
-        self.json["materials"] = source["materials"].clone();
-        for (material, _) in list(&mut self.json, "materials").iter_mut().zip(&paint).filter(|(_, paint)| **paint) {
-            for picture in ["normalTexture", "occlusionTexture", "emissiveTexture"] {
-                material.as_object_mut().map(|fields| fields.remove(picture));
-            }
-            if let Some(surface) = material["pbrMetallicRoughness"].as_object_mut() {
-                surface.remove("baseColorTexture");
-                surface.remove("metallicRoughnessTexture");
-            }
-        }
-        for key in ["images", "textures", "nodes", "scenes", "scene"] {
-            match source.get(key) {
-                Some(value) => self.json[key] = value.clone(),
-                None => drop(self.json.as_object_mut().map(|json| json.remove(key))),
-            }
-        }
-        for mesh in list(&mut self.json, "meshes") {
-            for primitive in list(mesh, "primitives") {
-                let painted = primitive["material"].as_u64().is_some_and(|n| paint.get(n as usize) == Some(&true));
-                let Some(held) = primitive["attributes"].as_object_mut().filter(|_| painted) else { continue };
-                let layout = held.get(&format!("TEXCOORD_{set}")).cloned();
-                held.retain(|name, _| !name.starts_with("TEXCOORD_") && name != "TANGENT");
-                if let Some(layout) = layout {
-                    held.insert("TEXCOORD_0".into(), layout);
-                }
-            }
-        }
-    }
-}
-
-fn is_paint(car: &CarFile, name: &str) -> bool {
-    car.materials.get(name).is_some_and(|wish| wish.kind == Some(Finish::Paint))
+/// The model for the view, if it is another one than that of the project.
+fn show(studio: &Studio, car: &str) -> Answer {
+    let project = studio.project()?;
+    let (_, data) = cars::read_car(&project, car)?;
+    let glb = cars::read_model(&project, car)?;
+    let (problems, picture) = (copy_problem(car, &glb, &data)?.into_iter().collect::<Problems>(), covering(&glb, &data)?);
+    with_paint(studio, &project, car, &data, |paint| {
+        let model = paint.own.then(|| base64::engine::general_purpose::STANDARD.encode(&paint.flat.model));
+        Ok(json!({ "model": model, "picture": picture, "problems": problems }))
+    })
 }
 
 #[cfg(test)]

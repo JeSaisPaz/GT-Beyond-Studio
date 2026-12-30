@@ -198,6 +198,7 @@ impl Studio {
         let folder = std::path::absolute(folder).map_err(|e| Problem::io(folder.display(), e))?;
         studio_core::project::check_is_project(&folder)?;
         self.set_project(Some(folder));
+        areas::cars::mark_copies(self);
         Ok(())
     }
 

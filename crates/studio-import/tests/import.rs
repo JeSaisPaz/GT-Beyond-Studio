@@ -11,7 +11,7 @@ use studio_media::{
     AddMedia, EngineLoad, EngineRecording, Fit, PictureAdd, PictureOptions, SoundFormat,
     SoundOptions, add, game_pictures,
 };
-use studio_psp::{CarFiles, GameCar, Stance};
+use carread::{CarFiles, GameCar, Stance};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -738,12 +738,12 @@ fn textured() -> Vec<u8> {
 fn mesh_tools_get_what_import_wrote(dir: &Path) {
     run(dir, "car.glb", &textured()).unwrap();
     let written = std::fs::read(dir.join("out.glb")).unwrap();
-    let model = studio_mesh::read_glb(&written).unwrap();
+    let model = carmesh::read_glb(&written).unwrap();
     assert_eq!(model.parts.len(), 1);
     assert_eq!(model.parts[0].name, "body");
     assert_eq!(model.materials[0].name, "Paint");
     // What the mesh tools write back passes the check for returned models.
-    let (repaired, _) = studio_mesh::repair(&written).unwrap();
+    let (repaired, _) = carmesh::repair(&written).unwrap();
     for glb in [written, repaired] {
         let report = Helper::default().check_model(&glb).unwrap();
         assert_eq!(
@@ -1012,12 +1012,12 @@ fn psp_cars_are_looked_into_by_the_helper(_: &Path) {
         stance: Stance {
             wheelbase: 2.5,
             track: [1.5, 1.5],
+            ride: 0.125,
         },
         body: junk(),
         wheel: junk(),
         race_body: junk(),
         race_wheel: junk(),
-        interior: junk(),
         info: junk(),
     };
     let error = Helper::default().convert_car(files).unwrap_err();
@@ -1028,25 +1028,25 @@ fn psp_cars_are_looked_into_by_the_helper(_: &Path) {
         return;
     };
     let game = PathBuf::from(game);
-    let cars = studio_psp::list_cars(&game).unwrap();
+    let cars = carread::list_cars(&game).unwrap();
     let step = cars.len() / 8 + 1;
     for car in cars.iter().step_by(step) {
-        let files = studio_psp::car_files(&game, &car.id).unwrap();
-        let direct = studio_psp::convert(files.clone()).unwrap();
+        let files = carread::car_files(&game, &car.id).unwrap();
+        let direct = carread::convert(files.clone()).unwrap();
         let helper = Helper::default();
         let done = helper.convert_car(files).unwrap();
         assert!(done == direct, "{} differs", car.id);
         assert!(helper.warning().is_none());
         // The mesh tools read these models.
         helper
-            .check_model(&done.models[0])
+            .check_model(&done.menu.glb)
             .unwrap_or_else(|e| panic!("{}: {e}", car.id));
         println!(
             "{} ({}): {} bytes, {} parts",
             car.id,
             car.name,
-            done.models[0].len(),
-            done.parts.len()
+            done.menu.glb.len(),
+            done.menu.parts.len()
         );
     }
 }

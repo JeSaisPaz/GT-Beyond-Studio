@@ -4,7 +4,8 @@ Make mods for [GT Beyond](https://github.com/JeSaisPaz/GT-Beyond) without writin
 
 - **Cars:** bring in a 3D model (.glb, .gltf, .fbx, .obj) or start from a car of your own game. The Studio finds the wheels, puts the
   car on the ground, repairs it and makes the simpler versions the game shows from far away.
-- **Paint:** up to 32 colours for each car, with stickers, stripes and text placed right on the body.
+- **Paint:** up to 32 colours for each car, with pictures, stripes, shapes and text placed right on the body.
+- **Liveries:** paint the cars of the game itself. The mod holds only your painting; every player's own game gives the car.
 - **Menus, pictures, sounds, music, car data and championships:** each has a page of its own. Scripts are there too, with a debugger.
 - **Test:** start the real game with your mod and see changes without leaving it.
 - **Publish:** save a mod file to share, or send the mod to the Workshop with one button. Others see it once it has been approved.

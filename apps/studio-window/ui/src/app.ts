@@ -21,6 +21,21 @@ export interface BrandEntry {
   problems: Problem[];
 }
 
+/** `liveries/<id>.toml`: gtcore's `livery.rs` in GT-PSP-Decomp has the format. */
+export interface LiveryEntry {
+  id: string;
+  livery: {
+    name: string;
+    car: string;
+    car_sha256: string;
+    base: string;
+    /** Absent = true. */
+    over_original?: boolean;
+    layer?: import("./areas/cars/car.js").Layer[];
+  } | null;
+  problems: Problem[];
+}
+
 export interface Manifest {
   id: string;
   name: string;
@@ -39,6 +54,7 @@ export interface Project {
   problems: Problem[];
   cars: CarEntry[];
   brands: BrandEntry[];
+  liveries: LiveryEntry[];
   files: FileEntry[];
   can_undo: boolean;
   can_redo: boolean;
@@ -66,7 +82,7 @@ export interface Tool {
   id: string;
   icon: string;
   label: string;
-  run(): void;
+  run(event: MouseEvent): void;
   /** Lit: a mode that is on. */
   on?: boolean;
   disabled?: boolean;

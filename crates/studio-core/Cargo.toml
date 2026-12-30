@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+carpaint.workspace = true
 gtcore.workspace = true
 gtmod.workspace = true
 serde = { version = "1", features = ["derive"] }

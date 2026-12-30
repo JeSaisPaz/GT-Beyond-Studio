@@ -1,6 +1,6 @@
 {
   "name": "gt-studio-ui",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "The window of GT Beyond Studio (compiled by tsc alone, no bundler, as the launcher)",

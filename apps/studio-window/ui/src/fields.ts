@@ -109,7 +109,7 @@ export function fact(label: string, value: Child): HTMLElement {
   return h("div.field.fact", {}, h("span", {}, label), h("b", {}, value));
 }
 
-export function button(label: string, run: () => void, options: { icon?: string; kind?: "main" | "small"; disabled?: boolean; key?: string; title?: string } = {}): HTMLButtonElement {
+export function button(label: string, run: (event: MouseEvent) => void, options: { icon?: string; kind?: "main" | "small"; disabled?: boolean; key?: string; title?: string } = {}): HTMLButtonElement {
   return h(`button.${options.kind ?? "small"}`, { type: "button", onclick: run, disabled: options.disabled, "data-key": options.key, title: options.title },
     options.icon ? icon(options.icon) : null, label);
 }

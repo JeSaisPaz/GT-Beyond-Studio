@@ -188,6 +188,7 @@ fn open(studio: &Studio, folder: &Path) -> Answer {
     let folder = std::path::absolute(folder).map_err(|e| Problem::io(folder.display(), e))?;
     project::check_is_project(&folder)?;
     studio.set_project(Some(folder.clone()));
+    super::cars::mark_copies(studio);
     studio.change_settings(|s| s.opened(&folder))?;
     info(studio)
 }
@@ -215,6 +216,7 @@ fn info(studio: &Studio) -> Answer {
         "problems": studio.check_file("mod.toml", &text),
         "cars": project::cars(&folder, &all),
         "brands": project::brands(&folder, &all),
+        "liveries": project::liveries(&folder, &all),
         "files": all,
         "can_undo": history.at > 0,
         "can_redo": history.steps.last().is_some_and(|last| last.number > history.at),

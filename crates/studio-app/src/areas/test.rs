@@ -1,10 +1,13 @@
 //! Test: the project's mod in the real game.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
+use gtcore::job::Job;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use studio_core::Problem;
 
@@ -19,12 +22,12 @@ pub const E_NO_CLICK: &str = "E_NO_CLICK";
 pub enum Do {
     /// Where the installed GT Beyond is.
     FindGame,
-    /// Build the mod and start the game with it, in a window and with a save of its own. The game's pictures that show on its
+    /// Build the mod, paint the cars of its liveries and start the game with it, in a window and with a save of its own. The game's pictures that show on its
     /// screens are kept for `game_pictures`.
     StartGame,
-    /// End the game that the Studio started.
+    /// End the game that the Studio started, or stop a `start_game` that still paints.
     StopGame,
-    /// Whether the game runs, and what the mod's scripts and the game said since line `from`.
+    /// Whether the game runs, how many cars of how many are painted while it is `starting`, and what the mod's scripts and the game said since line `from`.
     GameState {
         /// `next` of the answer before.
         #[serde(default)]
@@ -60,7 +63,34 @@ pub enum Do {
     GameCommand { line: String },
 }
 
+/// A game that is being started, for the window to show and to stop.
+#[derive(Default, Serialize)]
+struct Starting {
+    #[serde(skip)]
+    cancel: Option<Arc<AtomicBool>>,
+    /// Cars painted.
+    done: u64,
+    total: u64,
+}
+
+#[derive(Default)]
+struct Start(Arc<Mutex<Starting>>);
+
+fn lock(starting: &Mutex<Starting>) -> MutexGuard<'_, Starting> {
+    starting.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One start at a time; over when dropped.
+struct Busy(Arc<Mutex<Starting>>);
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        *lock(&self.0) = Starting::default();
+    }
+}
+
 pub fn run(studio: &Studio, command: Do) -> Answer {
+    let starting = studio.keep(|start: &mut Start| start.0.clone());
     studio.find_running_game();
     let ask = |line: &str, seconds: u64| -> Result<String, Problem> {
         let mut game = studio.game();
@@ -70,26 +100,46 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
     match command {
         Do::FindGame => value(game::find(&studio.settings())?),
         Do::StartGame => {
-            if studio.game_running() {
-                return Err(vec![Problem::new(game::E_GAME_BUSY, "GT Beyond is running already. Close it first.")]);
+            let cancel = Arc::new(AtomicBool::new(false));
+            {
+                let mut now = lock(&starting);
+                if now.cancel.is_some() || studio.game_running() {
+                    return Err(vec![Problem::new(game::E_GAME_BUSY, "GT Beyond is running already. Close it first.")]);
+                }
+                now.cancel = Some(cancel.clone());
             }
+            let busy = Busy(starting);
+            let shared = busy.0.clone();
+            let job = Job::with_cancel(cancel, move |done, total| {
+                eprintln!("painted {done} of {total} cars");
+                let mut now = lock(&shared);
+                (now.done, now.total) = (done, total);
+            });
             let game = game::find(&studio.settings())?;
             let project = studio.project()?;
             let held = build::hold(&project)?;
             let built = build::build(studio, &project, &held)?;
-            *studio.game() = Some(game::start(&game, &build::folder(&project), &studio.folder)?);
+            *studio.game() = Some(game::start(&game, &build::folder(&project), &studio.folder, &job)?);
             Ok(built)
         }
         Do::StopGame => {
+            if let Some(cancel) = &lock(&starting).cancel {
+                cancel.store(true, Ordering::Relaxed);
+            }
             if let Some(game) = studio.game().as_mut() {
                 game.stop();
             }
             Ok(Value::Null)
         }
-        Do::GameState { from, everything } => match studio.game().as_mut() {
-            Some(game) => value(game.state(from, everything)),
-            None => Ok(json!({ "running": false, "status": null, "lines": [], "next": 0 })),
-        },
+        Do::GameState { from, everything } => {
+            let mut state = match studio.game().as_mut() {
+                Some(game) => value(game.state(from, everything))?,
+                None => json!({ "running": false, "status": null, "lines": [], "next": 0 }),
+            };
+            let now = lock(&starting);
+            state["starting"] = if now.cancel.is_some() { json!(*now) } else { Value::Null };
+            Ok(state)
+        }
         Do::ReloadGame => {
             let project = studio.project()?;
             // The game reads the folder until it has answered.

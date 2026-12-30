@@ -91,6 +91,16 @@ fn layers_move_turn_scale_mirror_reorder_and_remove() {
     assert_eq!(layers(&t)[1]["mirror"], true);
     t.ok("mirror_layer", json!({ "car": "fox", "colour": 0, "layer": 1, "also": false }));
     assert!(layers(&t)[1].get("mirror").is_none_or(Value::is_null));
+    // Studios before wrote `mirrored`.
+    let file = t.mod_dir().join("cars/fox/car.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replacen("kind = \"text\"", "kind = \"text\"\nmirrored = true", 1)).unwrap();
+    assert_eq!(layers(&t)[1]["mirrored"], true);
+    t.ok("mirror_layer", json!({ "car": "fox", "colour": 0, "layer": 1, "also": true }));
+    assert_eq!((&layers(&t)[1]["mirror"], layers(&t)[1].get("mirrored")), (&json!(true), None));
+    fs::write(&file, text.replacen("kind = \"text\"", "kind = \"text\"\nmirrored = true", 1)).unwrap();
+    t.ok("mirror_layer", json!({ "car": "fox", "colour": 0, "layer": 1, "also": false }));
+    assert_eq!((layers(&t)[1].get("mirror"), layers(&t)[1].get("mirrored")), (None, None));
     t.ok("reorder_layer", json!({ "car": "fox", "colour": 0, "layer": 1, "to": 0 }));
     assert_eq!(layers(&t)[0]["kind"], "text");
     assert_eq!(layers(&t)[1]["kind"], "stripes");
@@ -138,7 +148,7 @@ fn a_car_keeps_at_most_32_colours() {
 
 // A sticker only reaches the surface around its hit: the other end of the car, the other door and the part
 // under the roof get no texels. Runs on the example car when `TEST_MODELS` names the test models folder.
-use studio_paint::{bake_sized, Layer, PaintDesign};
+use carpaint::{bake_sized, Layer, PaintDesign};
 
 /// Not in the repository: `TEST_MODELS` names the folder that has them, without it the test is skipped.
 fn fixture(relative: &str) -> Option<Vec<u8>> {
@@ -147,7 +157,7 @@ fn fixture(relative: &str) -> Option<Vec<u8>> {
 }
 
 fn as_paint(glb: &[u8]) -> Vec<u8> {
-    let mut model = studio_mesh::read_glb(glb).expect("a readable model");
+    let mut model = carmesh::read_glb(glb).expect("a readable model");
     let mut changed = false;
     for material in &mut model.materials {
         let name = material.name.to_lowercase();
@@ -158,10 +168,10 @@ fn as_paint(glb: &[u8]) -> Vec<u8> {
             changed = true;
         }
     }
-    if changed { studio_mesh::write_glb(&model) } else { glb.to_vec() }
+    if changed { carmesh::write_glb(&model) } else { glb.to_vec() }
 }
 
-fn is_paint(material: &studio_mesh::Material) -> bool {
+fn is_paint(material: &carmesh::Material) -> bool {
     let name = material.name.to_lowercase();
     name.contains("paint") || material.extra.as_ref().is_some_and(|e| e.get("extras").and_then(|x| x.get("kind")).and_then(Value::as_str) == Some("paint"))
 }
@@ -195,7 +205,7 @@ fn barycentric(points: &[[f32; 2]; 3], point: [f32; 2], denominator: f32) -> Opt
 /// upper/lower by y. Chosen so the wheelbase's middle (x = 0, z = 0) splits every pair.
 fn region_masks(glb: &[u8], uv_set: usize, side: u32) -> Vec<Vec<bool>> {
     let n = side as usize;
-    let model = studio_mesh::read_glb(glb).expect("a readable baked model");
+    let model = carmesh::read_glb(glb).expect("a readable baked model");
     let mut masks = vec![vec![false; n * n]; 6];
     for part in &model.parts {
         let uvs = match uv_set {
@@ -260,7 +270,7 @@ fn white_texels(png: &[u8], masks: &[Vec<bool>], allowed: usize, wrong: usize) -
 fn a_sticker_only_reaches_the_surface_it_was_put_on() {
     let Some(glb) = fixture("freecars/car-concept.glb") else { return };
     let ready = as_paint(&glb);
-    let (prepared, _) = match studio_paint::unwrap(&ready) {
+    let (prepared, _) = match carpaint::unwrap(&ready) {
         Ok(unwrapped) => (unwrapped.model, unwrapped.uv_set),
         Err(_) => (ready, 0),
     };
@@ -278,11 +288,11 @@ fn a_sticker_only_reaches_the_surface_it_was_put_on() {
     const SIDE: u32 = 512;
     let mut masks = None;
     for (name, origin, ray, normal, allowed, wrong, size) in cases {
-        let hit = studio_paint::pick(&prepared, studio_paint::Ray { origin, direction: ray })
+        let hit = carpaint::pick(&prepared, carpaint::Ray { origin, direction: ray })
             .expect("the picker reads the car")
             .unwrap_or_else(|| panic!("{name}: the ray misses the car"));
         let layer = Layer::stripes("#ffffff", hit.point.map(f64::from), normal.map(f64::from), size.map(f64::from), 1);
-        let design = PaintDesign { layers: vec![Layer::base("#000000"), layer], metallic: 0.0, pearl: 0.0 };
+        let design = PaintDesign { layers: vec![Layer::base("#000000"), layer], metallic: 0.0, pearl: 0.0, over_original: false };
         let baked = bake_sized(&prepared, &design, &dir, SIDE).expect("the sticker bakes");
         let masks = masks.get_or_insert_with(|| region_masks(&baked.model, baked.uv_set, SIDE));
         let (allowed_count, wrong_count) = white_texels(&baked.png, masks, allowed, wrong);

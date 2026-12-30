@@ -33,9 +33,9 @@ export const gameCar = (id: string): GameCar | undefined => known?.get(id);
 export const likeName = (id: string): string => gameCar(id)?.name ?? id;
 export const asLike = (id: string): string => t("cars.asLike", { car: likeName(id) });
 
-/** Searches the game's cars by name, maker or id; returns only an id of a car that exists. */
-export async function pickGameCar(app: App, current?: string | null): Promise<string | null> {
-  let cars: GameCar[] = known ? [...known.values()] : [];
+/** Searches the game's cars, or `list` of them, by name, maker or id; returns only an id of a car that exists. */
+export async function pickGameCar(app: App, current?: string | null, list?: GameCar[]): Promise<string | null> {
+  let cars: GameCar[] = list ?? (known ? [...known.values()] : []);
   if (!cars.length) {
     const found = await app.ask<GameCar[]>("game_cars");
     if (!found.ok || !found.value || found.value.length === 0) {
@@ -48,7 +48,7 @@ export async function pickGameCar(app: App, current?: string | null): Promise<st
   let answer: string | null = null;
   let active = Math.max(0, current ? cars.findIndex((car) => car.id === current) : 0);
   let shown: GameCar[] = [];
-  const list = h("ul.picks", { role: "listbox" });
+  const rows = h("ul.picks", { role: "listbox" });
   const empty = h("p.note", {}, t("championships.noCars"));
   const input = h("input", {
     type: "search", spellcheck: "false", placeholder: t("championships.searchCars"), "aria-label": t("championships.searchCars"),
@@ -58,19 +58,19 @@ export async function pickGameCar(app: App, current?: string | null): Promise<st
     dialog.close();
   };
   const mark = (): void => {
-    [...list.children].forEach((child, at) => child.setAttribute("aria-selected", String(at === active)));
-    list.children[active]?.scrollIntoView({ block: "nearest" });
+    [...rows.children].forEach((child, at) => child.setAttribute("aria-selected", String(at === active)));
+    rows.children[active]?.scrollIntoView({ block: "nearest" });
   };
   const draw = (): void => {
     const text = input.value.trim().toLowerCase();
     shown = cars.filter((car) => `${car.name} ${car.maker} ${car.maker_id} ${car.id}`.toLowerCase().includes(text));
     if (active >= shown.length) active = Math.max(0, shown.length - 1);
-    list.replaceChildren(...shown.map((car, at) => h("button.pick", {
+    rows.replaceChildren(...shown.map((car, at) => h("button.pick", {
       type: "button", role: "option", "aria-selected": String(at === active), "data-key": `pick.${car.id}`,
       onclick: () => finish(car.id), onmousemove: () => { if (active !== at) { active = at; mark(); } },
-    }, icon("car"), h("span", {}, car.name), h("em", {}, `${car.maker} · ${car.year}`))));
+    }, icon("car"), h("span", {}, car.name), h("em", {}, car.year ? `${car.maker} · ${car.year}` : car.maker))));
     empty.hidden = shown.length > 0;
-    list.hidden = shown.length === 0;
+    rows.hidden = shown.length === 0;
     mark();
   };
   input.addEventListener("input", () => { active = 0; draw(); });
@@ -89,7 +89,7 @@ export async function pickGameCar(app: App, current?: string | null): Promise<st
   const dialog = h("dialog.picker", {},
     h("h2", {}, t("championships.chooseCar")),
     h("label.search", {}, icon("search"), input),
-    list, empty);
+    rows, empty);
   dialog.addEventListener("keydown", (event: KeyboardEvent) => {
     if (event.key === "Escape") { event.preventDefault(); dialog.close(); }
   });

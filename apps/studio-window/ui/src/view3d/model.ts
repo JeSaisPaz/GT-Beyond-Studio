@@ -70,6 +70,8 @@ export class Model {
         const made = new THREE.MeshPhysicalMaterial();
         if (original instanceof THREE.MeshPhysicalMaterial) made.copy(original);
         else if (original instanceof THREE.MeshStandardMaterial) THREE.MeshStandardMaterial.prototype.copy.call(made, original);
+        // Its colours come out as in the pictures `carrender` makes. `copy` takes this over too.
+        made.toneMapped = false;
         this.materials.set(material, { original: made.clone(), made });
       }
       mesh.material = this.materials.get(material)!.made;
@@ -144,7 +146,7 @@ export class Model {
       if (car.materials[name]?.kind === "paint") {
         const design = this.design ?? this.designs.get(paint?.design?.[name] ?? "");
         if (design) made.map = design;
-        overPaint(made, !design && !original.transparent && original.alphaTest === 0);
+        overPaint(made, !design && !original.transparent && original.alphaTest === 0, original.alphaTest > 0);
       }
       made.needsUpdate = true;
     }
@@ -199,20 +201,22 @@ export class Model {
   }
 }
 
-/** As the game draws paint: its picture lies over the colour by its alpha instead of tinting it. */
-function overPaint(made: THREE.MeshPhysicalMaterial, solid: boolean): void {
+/** As the game draws paint: its picture lies over the colour by its alpha instead of tinting it, and has the holes. */
+function overPaint(made: THREE.MeshPhysicalMaterial, solid: boolean, holes: boolean): void {
   made.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `#ifdef USE_MAP
       vec4 over = texture2D(map, vMapUv);
       diffuseColor.rgb = mix(diffuseColor.rgb, over.rgb, ${solid ? "1.0" : "over.a"});
+      ${holes ? "diffuseColor.a = over.a;" : ""}
     #endif`);
   };
-  made.customProgramCacheKey = () => (solid ? "solid paint" : "paint");
+  made.customProgramCacheKey = () => `paint ${solid} ${holes}`;
 }
 
 /** How each kind of material starts out, before the author's own numbers. */
 const KINDS: Record<Finish, (made: THREE.MeshPhysicalMaterial) => void> = {
-  paint: (m) => Object.assign(m, { roughness: 0.35, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03 }),
+  // The clear coat alone mirrors: with the paint under it doing so too, all of it is white at a flat angle.
+  paint: (m) => Object.assign(m, { roughness: 0.35, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 0 }),
   metal: (m) => Object.assign(m, { roughness: 0.35, metalness: 1 }),
   chrome: (m) => Object.assign(m, { roughness: 0.04, metalness: 1 }),
   glass: (m) => Object.assign(m, { roughness: 0.02, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false }),
@@ -221,7 +225,7 @@ const KINDS: Record<Finish, (made: THREE.MeshPhysicalMaterial) => void> = {
   light: (m) => Object.assign(m, { roughness: 0.15, metalness: 0 }),
 };
 
-function finish(made: THREE.MeshPhysicalMaterial, wish: Material, paint: CarFile["colours"][number] | undefined): void {
+export function finish(made: THREE.MeshPhysicalMaterial, wish: Material, paint: CarFile["colours"][number] | undefined): void {
   // Glass by refraction draws the whole scene once more; the game draws it as a thin sheet, and so does this view.
   if (made.transmission > 0) {
     made.transmission = 0;
@@ -237,6 +241,9 @@ function finish(made: THREE.MeshPhysicalMaterial, wish: Material, paint: CarFile
   if (wish.kind === "paint" && paint) {
     made.color.set(paint.colour.slice(0, 7));
     made.metalness = 0.1 + 0.7 * paint.metallic;
+    // The game draws its own cars, and copies of them, without the clear coat that whitens other paint at a flat angle.
+    const light = made.userData.light as { sharpness?: number } | undefined;
+    if (light) Object.assign(made, { clearcoat: 0, specularIntensity: 1, roughness: 1 / Math.max(light.sharpness ?? 1, 1), metalness: paint.metallic });
     if (paint.pearl > 0 && paint.pearl_colour) {
       made.sheen = paint.pearl;
       made.sheenColor.set(paint.pearl_colour.slice(0, 7));
@@ -251,6 +258,9 @@ function finish(made: THREE.MeshPhysicalMaterial, wish: Material, paint: CarFile
   }
   if (wish.rough !== undefined) made.roughness = wish.rough;
   if (wish.metal !== undefined) made.metalness = wish.metal;
+  // The game's own lamps are off, as in its pictures of cars, unless the author says how much they glow. The reader of its
+  // cars marks them.
+  if (wish.kind === "light" && made.userData.light) made.emissive.set(0);
   if (wish.glow !== undefined) {
     made.emissive.copy(made.color);
     made.emissiveIntensity = wish.glow;

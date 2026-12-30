@@ -100,16 +100,16 @@ fn a_game_of_another_library_is_not_started() {
     let refused = |release: &str, code: &str| {
         let problem = start();
         assert_eq!(problem.code, code, "{release}: {problem:?}");
-        assert!(problem.message.contains(&format!("GT Beyond {release}.")) && problem.message.ends_with("GT Beyond 0.5.0."), "{problem:?}");
+        assert!(problem.message.contains(&format!("GT Beyond {release}.")) && problem.message.ends_with("GT Beyond 0.6.0."), "{problem:?}");
     };
 
-    // The Studio's crates are GT Beyond 0.5.0's. A game takes its own library alone, so 0.4.1's 1.4.0 is too old as well.
-    for release in ["0.4.0", "0.4.1"] {
+    // The Studio's crates are GT Beyond 0.6.0's. A game takes its own library alone, so 0.5.0's 1.5.0 is too old as well.
+    for release in ["0.4.0", "0.5.0"] {
         built(release);
         refused(release, "E_GAME_OLDER");
     }
     // A later patch release may well have the same library; a later minor one is taken for another.
-    for release in ["0.5.0", "0.5.99"] {
+    for release in ["0.6.0", "0.6.99"] {
         built(release);
         assert_eq!(start().code, "E_GAME_START", "{release}");
     }
@@ -123,11 +123,11 @@ fn a_game_of_another_library_is_not_started() {
     refused("9.0.0", "E_GAME_NEWER");
     launched("default", gtcore::API_VERSION, 3000);
     assert_eq!(start().code, "E_GAME_START");
-    built("0.5.99");
+    built("0.6.99");
     launched("mine", "1.99.0", 4000);
-    refused("0.5.99", "E_GAME_NEWER");
+    refused("0.6.99", "E_GAME_NEWER");
     launched("mine", "1.0.0", 4000);
-    refused("0.5.99", "E_GAME_OLDER");
+    refused("0.6.99", "E_GAME_OLDER");
 }
 
 #[test]

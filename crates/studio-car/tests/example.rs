@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
-use studio_car::{build_car, check, propose, render_proposal};
-use studio_render::{Background, Camera, FreeCamera, RenderOptions};
+use carpaint::{build_car, check_car as check};
+use studio_car::{propose, render_proposal};
+use carrender::{Background, Camera, FreeCamera, RenderOptions};
 
 fn part_name(kind: gtcar::PartKind) -> &'static str {
     match kind {
@@ -28,14 +29,14 @@ fn part_name(kind: gtcar::PartKind) -> &'static str {
 
 /// Turns the finished game file back into a GLB only so the renderer can look at what was built.
 fn preview_glb(car: &gtcar::Car) -> Vec<u8> {
-    let mut model = studio_mesh::Model::default();
+    let mut model = carmesh::Model::default();
     let mut used = std::collections::BTreeMap::<&str, usize>::new();
     for part in &car.parts {
         let base = part_name(part.kind);
         let count = used.entry(base).or_default();
         let name = if *count == 0 { base.to_string() } else { format!("{base}_{}", *count) };
         *count += 1;
-        let mut out = studio_mesh::Part { name, ..Default::default() };
+        let mut out = carmesh::Part { name, ..Default::default() };
         for mesh in part.levels.first().into_iter().flatten() {
             let start = out.positions.len() as u32;
             for vertex in &mesh.vertices {
@@ -48,7 +49,7 @@ fn preview_glb(car: &gtcar::Car) -> Vec<u8> {
                 out.uvs.push(vertex.uv);
             }
             for triangle in mesh.indices.chunks_exact(3) {
-                out.triangles.push(studio_mesh::Triangle {
+                out.triangles.push(carmesh::Triangle {
                     v: [triangle[0] + start, triangle[1] + start, triangle[2] + start],
                     material: Some(mesh.material),
                 });
@@ -121,7 +122,7 @@ fn preview_glb(car: &gtcar::Car) -> Vec<u8> {
         } else if source.kind == gtcar::MaterialKind::Glass || base_colour[3] < 1.0 {
             extra.insert("alphaMode".to_string(), json!("BLEND"));
         }
-        model.materials.push(studio_mesh::Material {
+        model.materials.push(carmesh::Material {
             name: format!("material_{index}"),
             base_color: base_colour,
             metallic,
@@ -131,7 +132,7 @@ fn preview_glb(car: &gtcar::Car) -> Vec<u8> {
             extra: Some(serde_json::Value::Object(extra)),
         });
     }
-    studio_mesh::write_glb(&model)
+    carmesh::write_glb(&model)
 }
 
 fn decode_picture_width(picture: &gtcar::Picture, normal: bool) -> Vec<u8> {
@@ -177,7 +178,7 @@ fn render_to(glb: &[u8], out: &Path, camera: Camera, background: Background) {
         wireframe: false,
         wheel_markers: false,
     };
-    let picture = studio_render::render_bytes(glb, &options).expect("render preview picture");
+    let picture = carrender::render_bytes(glb, &options).expect("render preview picture");
     picture.write_png(out).expect("write preview picture");
     eprintln!("wrote {}", out.display());
 }
@@ -220,7 +221,7 @@ fn example_car_builds_into_a_readable_gtcar() {
     let problems = check(manifest, &glb, None);
     assert!(!problems.iter().any(|problem| !problem.is_warning()), "example check: {problems:#?}");
     let lods: Vec<Vec<u8>> = if std::env::var("GT_CAR_EXAMPLE_LODS").is_ok() {
-        studio_mesh::make_lods(&glb).expect("make LODs").to_vec()
+        carmesh::make_lods(&glb).expect("make LODs").to_vec()
     } else {
         Vec::new()
     };
@@ -382,7 +383,7 @@ fn another_free_car_and_a_psp_car_build_into_readable_gtcars() {
         let problems = check(manifest, &glb, None);
         assert!(!problems.iter().any(|problem| !problem.is_warning()), "{label} check errors: {problems:#?}");
         let lods: Vec<Vec<u8>> = if std::env::var("GT_CAR_OTHER_LODS").is_ok() {
-            studio_mesh::make_lods(&glb).unwrap_or_else(|error| panic!("{label}: LODs: {error:?}")).to_vec()
+            carmesh::make_lods(&glb).unwrap_or_else(|error| panic!("{label}: LODs: {error:?}")).to_vec()
         } else {
             Vec::new()
         };

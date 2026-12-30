@@ -34,16 +34,31 @@ seven=${GT_SEVEN_ZIP:-$(command -v 7z || command -v 7zz || true)}
 [[ ${CARGO_BUILD_JOBS:-4} -le 4 && ${JOBS:-4} -le 4 ]] || { echo "release: at most four build jobs" >&2; exit 2; }
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} JOBS=${JOBS:-4}
 
+# The commands run in other folders.
+[[ -z ${HEAVY:-} ]] || HEAVY=$(realpath -- "$(command -v "$HEAVY")")
+[[ -z ${CARGO_TARGET_DIR:-} ]] || CARGO_TARGET_DIR=$(realpath -m -- "$CARGO_TARGET_DIR")
 heavy() {
     if [[ -n ${HEAVY:-} ]]; then "$HEAVY" "$@"; else "$@"; fi
 }
+GT_BEYOND_HOME=$(realpath -- "${GT_BEYOND_HOME:?release: name the data folder of a built GT Beyond; the tests of liveries need its cars}")
+export GT_BEYOND_HOME
 private=(--private-path "$repo" --private-path "$gt_source" --private-path "$HOME")
 python3 "$repo/tools/release/public_check.py" --repo "$repo" "${private[@]}"
 python3 "$repo/tools/release/fetch_node.py" "$out/cache"
+target_root=${CARGO_TARGET_DIR:-$repo/work/target}
+
+printf '== Liveries on cars of the game\n'
+# The build of a mod needs the source's script compiler.
+npm ci --no-audit --no-fund --prefix "$gt_source/tools/adhoc"
+trap 'git -C "$repo" checkout -q -- Cargo.lock' EXIT  # a [patch] changes it, also when a test fails
+# Cargo reads .cargo/config.toml of the folder it runs in.
+if [[ ${#patch[@]} -gt 0 ]]; then tests=$repo; else tests=/; fi
+(cd "$tests" && CARGO_TARGET_DIR=$target_root/tests GT_ALL_TESTS=1 GT_REPO_ROOT=$gt_source NODE_PATH=$gt_source/tools/adhoc/node_modules heavy cargo test --release \
+    --manifest-path "$repo/Cargo.toml" -p studio-app --test liveries)
+git -C "$repo" checkout -q -- Cargo.lock
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$repo/apps/studio-window/tauri.conf.json")
 node_linux=$out/cache/$(sed -n 's/^NODE_LINUX_URL=.*\///p' "$repo/tools/release/pins.env")
 node_windows=$out/cache/$(sed -n 's/^NODE_WINDOWS_URL=.*\///p' "$repo/tools/release/pins.env")
-target_root=${CARGO_TARGET_DIR:-$repo/work/target}
 
 setup=$out/GT-Beyond-Studio_${version}_x64-setup.exe
 appimage=$out/GT-Beyond-Studio_${version}_amd64.AppImage

@@ -24,5 +24,6 @@
   "test.stopping": "Fermeture du jeu",
   "test.reloading": "Rechargement du mod",
   "test.shooting": "Capture en cours",
-  "test.checking": "Vérification du mod"
+  "test.checking": "Vérification du mod",
+  "test.painting": "Peinture de la voiture {n} sur {total}"
 }

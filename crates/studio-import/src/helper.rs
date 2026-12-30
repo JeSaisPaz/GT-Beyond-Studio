@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::mem::take;
 use std::time::Duration;
 
-use studio_psp::CarFiles;
+use carread::CarFiles;
 
 use crate::broker::{
     FOUND, Job, MAX_BLOBS, NOT_FOUND, Request, TOO_BIG, crashed, read_frame, write_frame,
@@ -108,7 +108,7 @@ fn work(
         return each(&|bytes| draw(bytes, limits));
     }
     if let Job::PspCar { car, stance } = job {
-        let [body, wheel, race_body, race_wheel, interior, info] =
+        let [body, wheel, race_body, race_wheel, info] =
             inputs.try_into().map_err(|_| crashed())?;
         let files = CarFiles {
             car,
@@ -117,12 +117,11 @@ fn work(
             wheel,
             race_body,
             race_wheel,
-            interior,
             info,
         };
         let mut car =
-            studio_psp::convert(files).map_err(|e| ImportError::new(&e.code, e.message))?;
-        let models = take(&mut car.models);
+            carread::convert(files).map_err(|e| ImportError::new(&e.code, e.message))?;
+        let models = vec![take(&mut car.menu.glb), take(&mut car.race.glb)];
         return done(&car, models);
     }
     let input = inputs.pop().ok_or_else(crashed)?;

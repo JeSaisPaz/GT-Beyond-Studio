@@ -12,7 +12,7 @@ use std::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 use studio_media::{EngineRecording, PictureOptions, SoundOptions};
-use studio_psp::{GameCar, Stance};
+use carread::{GameCar, Stance};
 
 use crate::sandbox;
 use crate::{ImportError, Limits, MAX_ALL_FILES, MAX_FILE, safe_name};
@@ -67,8 +67,8 @@ pub(crate) enum Job {
     Drawings {
         limits: studio_media::Limits,
     },
-    /// A car of the player's own PSP game, read from his files by `studio_psp::car_files`; the
-    /// input files are body, wheel, race body, race wheel, interior and info.
+    /// A car of the player's own PSP game, read from his files by `carread::car_files`; the
+    /// input files are body, wheel, race body, race wheel and info.
     PspCar {
         car: GameCar,
         stance: Stance,

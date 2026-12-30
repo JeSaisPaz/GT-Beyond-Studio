@@ -9,6 +9,7 @@ use std::io;
 use std::mem::{size_of, zeroed};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
@@ -145,8 +146,16 @@ fn job(limits: Limits) -> io::Result<OwnedHandle> {
     }
 }
 
+/// The program that reads the files. The window's own needs `WebView2Loader.dll` from its folder, which an AppContainer
+/// may not open: it would hang before `main`. `gtstudio.exe` beside it needs only Windows.
+fn helper() -> io::Result<PathBuf> {
+    let own = std::env::current_exe()?;
+    let beside = own.with_file_name("gtstudio.exe");
+    Ok(if beside.is_file() { beside } else { own })
+}
+
 pub(crate) fn spawn(locked: bool, limits: Limits) -> io::Result<Child> {
-    let program = std::env::current_exe()?;
+    let program = helper()?;
     let mut line = OsString::from("\"");
     line.push(&program);
     line.push(format!(
