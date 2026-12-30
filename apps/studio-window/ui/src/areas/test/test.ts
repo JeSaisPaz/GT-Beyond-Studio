@@ -30,8 +30,13 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
   let everything = false;
   let timer = 0;
 
+  /** One look at a time: two would write the same lines. */
+  let looking = false;
   async function look(): Promise<void> {
+    if (looking) return;
+    looking = true;
     const reply = await app.ask<State>("game_state", { from: state.next, everything });
+    looking = false;
     if (!reply.ok || !reply.value) return;
     const before = state.running;
     const atEnd = log.scrollTop + log.clientHeight > log.scrollHeight - 40;
@@ -110,7 +115,11 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
 
   void look();
   return {
-    update: () => void draw(),
+    update: () => {
+      // A game may have been started from another page.
+      if (!state.running) void look();
+      void draw();
+    },
     tools(): Tool[] {
       return [
         state.running

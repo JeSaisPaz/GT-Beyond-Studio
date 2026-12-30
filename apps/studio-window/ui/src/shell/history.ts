@@ -16,7 +16,7 @@ const ICONS: Record<string, string> = {
   add_car: "car", import_model: "box", put_file: "import", remove: "trash-2", rename: "pencil", write_file: "file-code",
   add_game_car: "car", start_from_zero: "gauge", mark_parts: "box", add_brand: "tag", add_recordings: "audio-lines", set_up_car: "wand-sparkles", find_wheels: "disc-3", repair_model: "wrench", make_simpler_versions: "layers", simplify_model: "layers",
   split_part: "scissors", from_blender: "external-link", outside: "arrow-down-to-line", version_restore: "history",
-  add_livery: "spray-can", paint_livery: "palette", remove_livery: "trash-2", add_livery_picture: "image",
+  add_livery: "spray-can", paint_livery: "palette", remove_livery: "trash-2", accept_livery_car: "check", add_livery_picture: "image",
   add_layer: "plus", move_layer: "move", write_layer: "type", turn_layer: "rotate-3d", scale_layer: "scaling", mirror_layer: "copy", remove_layer: "trash-2", reorder_layer: "layers",
 };
 const SHOWN = 200;

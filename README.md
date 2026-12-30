@@ -5,9 +5,12 @@ Make mods for [GT Beyond](https://github.com/JeSaisPaz/GT-Beyond) without writin
 **[Website and tutorials](https://gtbeyond.android-dev-network.win/studio) · [Discord](https://discord.gg/bjzzBpYZb8) · [Download](https://github.com/JeSaisPaz/GT-Beyond-Studio/releases) · [The game](https://github.com/JeSaisPaz/GT-Beyond)**
 
 - **Cars:** bring in a 3D model (.glb, .gltf, .fbx, .obj) or start from a car of your own game. The Studio finds the wheels, puts the
-  car on the ground, repairs it and makes the simpler versions the game shows from far away.
+  car on the ground, repairs it and makes the simpler versions the game shows from far away. Files made from a game disc or a disc image
+  are refused in import and build.
 - **Paint:** up to 32 colours for each car, with pictures, stripes, shapes and text placed right on the body.
-- **Liveries:** paint the cars of the game itself. The mod holds only your painting; every player's own game gives the car.
+- **Liveries:** paint the cars of the game and of installed mods. The mod holds only your painting; every player's own game gives the cars.
+- **Tracks:** bring a `.glb` from Blender; the Studio finds the road, walls, start line, racing line, cameras, lamps and times of day,
+  checks faults with their place, shows the cost, and **Test in the game** starts a race on it in the game.
 - **Menus, pictures, sounds, music, car data and championships:** each has a page of its own. Scripts are there too, with a debugger.
 - **Test:** start the real game with your mod and see changes without leaving it.
 - **Publish:** save a mod file to share, or send the mod to the Workshop with one button. Others see it once it has been approved.

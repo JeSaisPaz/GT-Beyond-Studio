@@ -11,6 +11,8 @@ export class Hands {
   /** What the camera looks at and turns around. */
   readonly target = new THREE.Vector3(0, 0.5, 0);
   private flight = 0;
+  /** How far the wheel takes the eye: a car needs less than a race track. */
+  farthest = 200;
   /** The user turned the view by hand. */
   onTurn: () => void = () => {};
 
@@ -92,7 +94,7 @@ export class Hands {
     cancelAnimationFrame(this.flight);
     const away = this.camera.position.clone().sub(this.target);
     const distance = away.length();
-    const next = THREE.MathUtils.clamp(distance * by, 0.05, 200);
+    const next = THREE.MathUtils.clamp(distance * by, 0.05, this.farthest);
     if (at) {
       const box = this.element.getBoundingClientRect();
       const point = new THREE.Vector3(((at.clientX - box.left) / box.width) * 2 - 1, 1 - ((at.clientY - box.top) / box.height) * 2, 0.5).unproject(this.camera);

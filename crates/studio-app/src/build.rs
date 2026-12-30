@@ -22,9 +22,6 @@ const DATA_SCRIPT: &str = "scripts/studio/data.ts";
 
 const MOST_TILES: usize = 8;
 
-/// The library of the first GT Beyond that paints liveries and reads all of the car files made here.
-const NEWEST: (u64, u64) = gtcar::SINCE;
-
 /// What goes into the finished mod beside the author's own files.
 #[derive(Default)]
 pub struct Stage {
@@ -34,9 +31,11 @@ pub struct Stage {
     statements: String,
     /// Id and file of each menu tile, in the order the game gets them.
     tiles: Vec<(String, String)>,
-    /// An area made something that only a GT Beyond from [`NEWEST`] on can use. The finished mod asks for that one then,
+    /// The library of the first GT Beyond that can use all of what the areas made. The finished mod asks for that one,
     /// unless its author asks for more: an older one says so to the player, and does not load half of a mod.
-    pub newest: bool,
+    since: Option<(u64, u64)>,
+    /// Files an area put into the finished mod itself, as they are too large to be held here.
+    written: BTreeSet<String>,
     pub warnings: Vec<Problem>,
 }
 
@@ -44,6 +43,16 @@ impl Stage {
     /// A file of the finished mod: `scripts/studio/menus.ts`, `cars/fox.gtcar`.
     pub fn put(&mut self, file: impl Into<String>, content: impl Into<Vec<u8>>) {
         self.files.insert(file.into(), content.into());
+    }
+
+    /// A file of the finished mod that is there already, written by the area into [`folder`].
+    pub fn written(&mut self, file: impl Into<String>) {
+        self.written.insert(file.into());
+    }
+
+    /// The finished mod holds something that only a GT Beyond with this library or a later one can use.
+    pub fn needs(&mut self, since: (u64, u64)) {
+        self.since = self.since.max(Some(since));
     }
 
     /// A permission the generated scripts need in `mod.toml`.
@@ -122,8 +131,8 @@ fn stage(studio: &Studio, project: &Path) -> Result<Vec<Problem>, Vec<Problem>> 
         let every: BTreeSet<String> = known.permissions.iter().cloned().chain(stage.permissions).collect();
         manifest = set("mod.toml", &manifest, &[Key::Name("permissions".into())], &json!(every))?;
     }
-    if stage.newest && !known.asks_for(NEWEST) {
-        manifest = set("mod.toml", &manifest, &[Key::Name("api".into())], &json!(format!("^{}.{}", NEWEST.0, NEWEST.1)))?;
+    if let Some(since) = stage.since.filter(|since| !known.asks_for(*since)) {
+        manifest = set("mod.toml", &manifest, &[Key::Name("api".into())], &json!(format!("^{}.{}", since.0, since.1)))?;
     }
     if !stage.statements.trim().is_empty() {
         stage.files.insert(DATA_SCRIPT.into(), data_script(&stage.imports, &stage.statements, known.data_entry.as_deref())?.into());
@@ -132,19 +141,24 @@ fn stage(studio: &Studio, project: &Path) -> Result<Vec<Problem>, Vec<Problem>> 
     stage.files.insert("mod.toml".into(), manifest.into());
 
     let target = folder(project);
-    let mut wanted: BTreeSet<String> = stage.files.keys().cloned().collect();
+    let mut wanted: BTreeSet<String> = stage.files.keys().chain(&stage.written).cloned().collect();
     // The mod's page on the Workshop goes there by itself (see `areas::publish`). Without `page.toml` a folder `page/`
     // is the mod's own, as for `gtmod pack`.
     let page = all.iter().any(|entry| entry.file.eq_ignore_ascii_case("page.toml"));
     for entry in &all {
         let first = entry.file.split('/').next().unwrap_or_default();
+        // A folder in `tracks/` is what a track is made of; the track file itself lies beside it.
         if NOT_IN_A_MOD.contains(&first) || NOT_IN_A_MOD_FILES.contains(&entry.file.as_str()) || wanted.contains(&entry.file)
+            || entry.file.strip_prefix("tracks/").is_some_and(|rest| rest.contains('/'))
             || picture_name(&entry.file, ".svg").is_some()
             || page && (first.eq_ignore_ascii_case("page") || first.eq_ignore_ascii_case("page.toml"))
         {
             continue;
         }
-        write_if_new(&target.join(&entry.file), &files::read(project, &entry.file)?)?;
+        let content = files::read(project, &entry.file)?;
+        // Put into the folder by hand, it is refused here as `put_file` refuses it.
+        files::not_of_a_disc(Path::new(&entry.file), &content)?;
+        write_if_new(&target.join(&entry.file), &content)?;
         wanted.insert(entry.file.clone());
     }
     for (file, content) in &stage.files {

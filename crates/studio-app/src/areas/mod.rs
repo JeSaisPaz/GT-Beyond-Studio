@@ -13,6 +13,7 @@ mod scripts;
 mod publish;
 mod sounds;
 mod test;
+mod tracks;
 
 use crate::Area;
 
@@ -29,6 +30,10 @@ pub fn all() -> Vec<Area> {
         Area::new("liveries", liveries::run)
             .reads(&["list_paintable_cars", "render_livery", "show_livery"])
             .builds(liveries::build),
+        Area::new("tracks", tracks::run)
+            .reads(&["track_checks", "track_view"])
+            .checks(tracks::check)
+            .builds(tracks::build),
         Area::new("menus", menus::run).reads(&["read_pages"]).checks(menus::check).builds(menus::build),
         Area::new("pictures", pictures::run).reads(&[
             "picture_list", "picture_thumb", "picture_thumbs", "game_pictures", "game_picture_image", "game_picture_previews",

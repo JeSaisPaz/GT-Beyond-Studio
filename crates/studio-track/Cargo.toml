@@ -1,0 +1,18 @@
+[package]
+name = "studio-track"
+description = "Race tracks of mods in the Studio: what an author's model holds, its road, checks, racing line and file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+carmesh.workspace = true
+gtcar.workspace = true
+gttrack.workspace = true
+serde = { version = "1", features = ["derive"] }
+studio-import = { path = "../studio-import" }
+trackmake.workspace = true
+
+[dev-dependencies]
+libm = "0.2" # the same test road on every system

@@ -10,12 +10,12 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
+use carread::{GameCar, Stance};
 use serde::{Deserialize, Serialize};
 use studio_media::{EngineRecording, PictureOptions, SoundOptions};
-use carread::{GameCar, Stance};
 
 use crate::sandbox;
-use crate::{ImportError, Limits, MAX_ALL_FILES, MAX_FILE, safe_name};
+use crate::{ImportError, Limits, MAX_ALL_FILES, MAX_FILE, MAX_TRACK_FILE, safe_name};
 
 pub(crate) const FOUND: u8 = 0;
 pub(crate) const NOT_FOUND: u8 = 1;
@@ -39,6 +39,12 @@ pub(crate) enum Job {
     },
     /// One GLB, checked only.
     CheckModel,
+    /// A race track's model, to be written as one clean GLB.
+    Track,
+    /// A race track's `model.glb`, to be read as [`crate::Geometry`].
+    TrackGeometry {
+        scenery: bool,
+    },
     Picture {
         options: PictureOptions,
         limits: studio_media::Limits,
@@ -75,6 +81,28 @@ pub(crate) enum Job {
     },
 }
 
+impl Job {
+    /// The largest one file and all files together that go to or come from the helper.
+    pub(crate) fn caps(&self) -> Caps {
+        match self {
+            Job::Track | Job::TrackGeometry { .. } => Caps {
+                file: MAX_TRACK_FILE,
+                all: 2 * MAX_TRACK_FILE,
+            },
+            _ => Caps {
+                file: MAX_FILE,
+                all: MAX_ALL_FILES,
+            },
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Caps {
+    pub file: u64,
+    pub all: u64,
+}
+
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Request {
     pub job: Job,
@@ -109,7 +137,8 @@ pub(crate) fn run(
             "Reading this file took too long, so it was stopped.",
         )
     };
-    if inputs.len() > MAX_BLOBS || inputs.iter().any(|i| i.len() as u64 > MAX_FILE) {
+    let caps = job.caps();
+    if inputs.len() > MAX_BLOBS || inputs.iter().any(|i| i.len() as u64 > caps.file) {
         return Err(ImportError::too_big());
     }
     let request = serde_json::to_vec(&Request {
@@ -137,7 +166,7 @@ pub(crate) fn run(
             let request = &request;
             scope.spawn(move || {
                 // Nobody listens any more after a time-out.
-                let _ = tx.send(serve(request, inputs, dir, input, output));
+                let _ = tx.send(serve(request, inputs, dir, input, output, caps));
             });
             let answer = rx.recv_timeout(limits.time);
             // Also ends the thread above: its pipes close.
@@ -172,6 +201,7 @@ fn serve(
     dir: Option<&Path>,
     mut input: impl Write,
     mut output: impl Read,
+    caps: Caps,
 ) -> Result<Answer, Failure> {
     let mut ready = false;
     let mut outputs = Vec::new();
@@ -180,7 +210,7 @@ fn serve(
     let (mut given, mut taken) = (0u64, 0u64);
     loop {
         let silent = |_| Failure::Silent { ready };
-        let (tag, data) = read_frame(&mut output).map_err(silent)?;
+        let (tag, data) = read_frame(&mut output, caps.all).map_err(silent)?;
         match tag {
             b'H' if !ready => {
                 ready = true;
@@ -203,7 +233,7 @@ fn serve(
                             resolve(dir, wanted)
                         }
                     })
-                    .and_then(|path| read_limited(&path, MAX_ALL_FILES - given));
+                    .and_then(|path| read_limited(&path, caps.file.min(caps.all - given)));
                 let (status, bytes) = match found {
                     Ok(bytes) => (FOUND, bytes),
                     Err(status) => (status, Vec::new()),
@@ -214,7 +244,7 @@ fn serve(
             b'W' => unlocked = true,
             b'O' => {
                 taken += data.len() as u64;
-                if outputs.len() >= MAX_BLOBS || taken > MAX_ALL_FILES {
+                if outputs.len() >= MAX_BLOBS || taken > caps.all {
                     return Err(Failure::Silent { ready });
                 }
                 outputs.push(data);
@@ -244,11 +274,11 @@ pub(crate) fn write_frame(to: &mut impl Write, tag: u8, data: &[u8]) -> io::Resu
     to.flush()
 }
 
-pub(crate) fn read_frame(from: &mut impl Read) -> io::Result<(u8, Vec<u8>)> {
+pub(crate) fn read_frame(from: &mut impl Read, most: u64) -> io::Result<(u8, Vec<u8>)> {
     let mut head = [0; 5];
     from.read_exact(&mut head)?;
     let length = u64::from(u32::from_le_bytes([head[1], head[2], head[3], head[4]]));
-    if length > MAX_ALL_FILES {
+    if length > most {
         return Err(io::ErrorKind::InvalidData.into());
     }
     // Grows with what arrives, not with what is claimed.
@@ -293,12 +323,11 @@ fn resolve(dir: &Path, wanted: &str) -> Result<PathBuf, u8> {
     Ok(real)
 }
 
-fn read_limited(path: &Path, left: u64) -> Result<Vec<u8>, u8> {
+fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>, u8> {
     // A pipe or device would block or never end.
     if !std::fs::metadata(path).map_err(|_| NOT_FOUND)?.is_file() {
         return Err(REFUSED);
     }
-    let limit = MAX_FILE.min(left);
     let mut bytes = Vec::new();
     let file = std::fs::File::open(path).map_err(|_| NOT_FOUND)?;
     file.take(limit + 1)
@@ -356,10 +385,17 @@ mod tests {
             for &(tag, data) in frames {
                 write_frame(&mut said, tag, data).unwrap();
             }
-            serve(b"{}", &[], None, Vec::new(), said.as_slice())
-                .ok()
-                .unwrap()
-                .unlocked
+            serve(
+                b"{}",
+                &[],
+                None,
+                Vec::new(),
+                said.as_slice(),
+                Job::CheckModel.caps(),
+            )
+            .ok()
+            .unwrap()
+            .unlocked
         };
         assert!(answer(&[(b'H', b""), (b'W', b""), (b'R', b"{}")]));
         assert!(!answer(&[(b'H', b""), (b'R', b"{}")]));

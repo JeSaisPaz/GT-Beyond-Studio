@@ -105,6 +105,29 @@ pub struct LiveryEntry {
     pub problems: Vec<Problem>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct TrackEntry {
+    pub id: String,
+    /// Empty when `track.toml` cannot be read.
+    pub name: String,
+    pub has_model: bool,
+}
+
+/// Every track of the project, `tracks/<id>/track.toml`, by id.
+pub fn tracks(project: &Path, all: &[files::FileEntry]) -> Vec<TrackEntry> {
+    all.iter()
+        .filter_map(|entry| Some((&entry.file, entry.file.strip_prefix("tracks/")?.strip_suffix("/track.toml")?)))
+        .filter(|(_, id)| !id.contains('/'))
+        .map(|(file, id)| {
+            let text = files::read_text(project, file).unwrap_or_default();
+            let name = text.parse::<toml_edit::DocumentMut>().ok();
+            let name = name.and_then(|doc| doc.get("name")?.as_str().map(str::to_string)).unwrap_or_default();
+            let model = format!("tracks/{id}/model.glb");
+            TrackEntry { id: id.into(), name, has_model: all.iter().any(|e| e.file == model) }
+        })
+        .collect()
+}
+
 /// Every livery of the project, by id.
 pub fn liveries(project: &Path, all: &[files::FileEntry]) -> Vec<LiveryEntry> {
     all.iter()

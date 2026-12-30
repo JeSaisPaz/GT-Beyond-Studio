@@ -18,6 +18,9 @@ studio-import = { path = "../studio-import" }
 studio-lang = { path = "../studio-lang" }
 studio-media = { path = "../studio-media" }
 studio-menus = { path = "../studio-menus" }
+studio-track = { path = "../studio-track" }
+trackmake.workspace = true
+trackprep.workspace = true
 carmesh.workspace = true
 carread.workspace = true
 carrender.workspace = true
@@ -36,6 +39,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml_edit = { version = "0.25", features = ["serde"] }
 
+[dev-dependencies]
+gttrack.workspace = true
+
 # These start themselves as the helper that reads pictures and cars.
 [[test]]
 name = "liveries"
@@ -43,4 +49,8 @@ harness = false
 
 [[test]]
 name = "publish"
+harness = false
+
+[[test]]
+name = "tracks"
 harness = false

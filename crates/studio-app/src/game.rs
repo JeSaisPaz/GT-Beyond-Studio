@@ -10,7 +10,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use gtcore::job::Job;
-use gtcore::launch::{build_launch_plan, GameFiles, LaunchPaths, LaunchPlan, ProfileConfig};
+use gtcore::launch::{build_launch_plan, load_library, Library, GameFiles, LaunchPaths, LaunchPlan, ProfileConfig};
 use gtcore::settings::{ScreenMode, Settings as GameSettings};
 use gtcore::{Manifest, ResolvedProfile, API_VERSION};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,8 @@ pub const E_NO_GAME_RUNS: &str = "E_NO_GAME_RUNS";
 pub const E_GAME_SAID: &str = "E_GAME_SAID";
 /// The game lacks a command of a newer one.
 pub const E_GAME_OLD: &str = "E_GAME_OLD";
+/// A mod that the project needs is one only the player can allow.
+pub const E_NEEDS_PERMISSION: &str = "E_NEEDS_PERMISSION";
 pub const E_CONNECTION: &str = "E_CONNECTION";
 
 /// Its own preset: the player's presets and saves are never touched by a test.
@@ -42,7 +44,7 @@ const MAX_LINES: usize = 20_000;
 const MAX_LINE: usize = 4000;
 /// Each release of GT Beyond and the version of the gtts library its game has (`api/gtts-version.inc` of its tag), the
 /// newest last: the Studio is built with that one's crates. A game starts only mods of exactly its own library.
-const RELEASES: [(&str, &str); 11] = [
+const RELEASES: [(&str, &str); 12] = [
     ("0.1.0", "1.0.0"),
     ("0.1.1", "1.0.0"),
     ("0.1.2", "1.0.0"),
@@ -54,6 +56,7 @@ const RELEASES: [(&str, &str); 11] = [
     ("0.4.1", "1.4.0"),
     ("0.5.0", "1.5.0"),
     ("0.6.0", "1.6.0"),
+    ("0.7.0", "1.8.0"),
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -120,6 +123,11 @@ pub fn find(settings: &Settings) -> Result<Game, Problem> {
 }
 
 impl Game {
+    /// The mods that the player installed.
+    pub fn mods(&self) -> Library {
+        load_library(&self.data.join("mods"))
+    }
+
     /// The folder with the game's own tables, as `studio-data` takes it.
     pub fn tables(&self) -> Option<PathBuf> {
         [&self.files.folder, &self.data.join("game")]
@@ -251,10 +259,35 @@ pub struct State {
     pub next: usize,
 }
 
-/// Starts the game with the mod in `folder` and nothing else. It leaves the pictures it shows in
+/// The newest installed version of each mod that `wanted` needs, and that these need.
+fn needed(game: &Game, wanted: &Manifest) -> Result<Vec<Manifest>, Problem> {
+    let mods = game.mods();
+    let (mut found, mut open): (Vec<Manifest>, _) = (Vec::new(), wanted.depends.clone());
+    while let Some(id) = open.pop() {
+        if id == wanted.id || found.iter().any(|one| one.id == id) {
+            continue;
+        }
+        let one = mods.get(&id, None).ok_or_else(|| missing(&id))?;
+        // Only the launcher asks the player.
+        if one.needs_permission() {
+            let text = format!("Your mod needs the mod {}, which asks the player for a permission. The Studio does not start such a mod: test yours from GT Beyond.", one.name);
+            return Err(Problem::new(E_NEEDS_PERMISSION, text).at("mod.toml").key("depends"));
+        }
+        open.extend(one.depends.iter().cloned());
+        found.push(one.clone());
+    }
+    Ok(found)
+}
+
+/// Said of a mod that another needs and that is not there.
+pub fn missing(id: &str) -> Problem {
+    Problem::new(gtcore::E_DEP_MISSING, format!("The mod {id} is not installed in your GT Beyond, and this one needs it. Install it there first."))
+}
+
+/// Starts the game with the mod in `folder`, the mods it needs, `test` (the Studio's own, to try something) and nothing else. It leaves the pictures it shows in
 /// `game-pictures` of `home`, the Studio's own folder. First the cars of its liveries are painted, which `job` watches and
 /// can stop.
-pub fn start(game: &Game, folder: &Path, home: &Path, job: &Job) -> Result<Running, Vec<Problem>> {
+pub fn start(game: &Game, folder: &Path, test: Option<&Path>, home: &Path, job: &Job) -> Result<Running, Vec<Problem>> {
     check_library(game)?;
     let manifest = Manifest::load(std::path::absolute(folder).map_err(|e| Problem::io(folder.display(), e))?).map_err(Problem::from)?;
     let preset = game.data.join("profiles").join(PRESET);
@@ -273,18 +306,25 @@ pub fn start(game: &Game, folder: &Path, home: &Path, job: &Job) -> Result<Runni
     files::write_atomic(&settings_file, text.as_bytes())?;
 
     let mut profile = ProfileConfig::new(PRESET, "GT Beyond Studio");
-    profile.enable(&manifest.id);
+    let mod_id = manifest.id.clone();
+    let mut mods = needed(game, &manifest)?;
+    mods.push(manifest);
+    if let Some(test) = test {
+        mods.push(Manifest::load(std::path::absolute(test).map_err(|e| Problem::io(test.display(), e))?).map_err(Problem::from)?);
+    }
+    mods.iter().for_each(|one| profile.enable(&one.id));
     let paths = LaunchPaths {
         data_root: game.data.clone(),
         standard_memstick: game.data.join("memstick"),
         settings: settings_file,
         game: game.files.clone(),
     };
-    let plan = build_launch_plan(&profile, &[manifest], &settings, &paths).map_err(Problem::from)?;
+    let plan = build_launch_plan(&profile, &mods, &settings, &paths).map_err(Problem::from)?;
 
     if let Some(cache) = &plan.made_dir {
-        paint_liveries(&plan, game, Path::new(cache), job)?;
+        paint_liveries(&plan, &mod_id, game, Path::new(cache), job)?;
     }
+    make_tracks(&plan, &mod_id, game, job)?;
     job.check().map_err(Problem::from)?;
 
     let log = PathBuf::from(&plan.log);
@@ -333,14 +373,29 @@ pub fn start(game: &Game, folder: &Path, home: &Path, job: &Job) -> Result<Runni
 
 /// Paints the cars of the mod's liveries, as the launcher does before the game starts. One that cannot be painted stops
 /// the test: its author has to know.
-fn paint_liveries(plan: &LaunchPlan, game: &Game, cache: &Path, job: &Job) -> Result<(), Vec<Problem>> {
+fn paint_liveries(plan: &LaunchPlan, mod_id: &str, game: &Game, cache: &Path, job: &Job) -> Result<(), Vec<Problem>> {
     let read = || -> std::io::Result<ResolvedProfile> { Ok(serde_json::from_slice(&fs::read(&plan.profile_resolved_path)?)?) };
     let profile = read().map_err(|e| Problem::io(&plan.profile_resolved_path, e))?;
-    let problems = carpaint::made::prepare(&profile, &game.data, cache, job);
+    let mut problems = carpaint::made::prepare(&profile, &game.data, cache, &carpaint::Layouts::by_this_program(), job);
+    problems.retain(|problem| problem.mod_id == mod_id);
     job.check().map_err(Problem::from)?;
     let named = |found: carpaint::made::LiveryProblem| {
         let problem = Problem::new(&found.code, format!("{}: {}", found.livery.unwrap_or(found.name), found.message));
         found.id.map_or(problem.clone(), |id| problem.at(format!("{}{id}.toml", gtcore::livery::FOLDER)))
+    };
+    if problems.is_empty() { Ok(()) } else { Err(problems.into_iter().map(named).collect()) }
+}
+
+/// Makes the game's files of the mods' tracks, as the launcher does before the game starts. One of the author's that
+/// cannot be made stops the test.
+fn make_tracks(plan: &LaunchPlan, mod_id: &str, game: &Game, job: &Job) -> Result<(), Vec<Problem>> {
+    let here = std::env::current_exe().map_err(|e| Problem::io("this program", e))?;
+    // `job` counts cars for the window; tracks only stop with it.
+    let quiet = Job::with_cancel(job.cancel.clone(), |_, _| {});
+    let mut problems = trackprep::prepare_launch(plan, &game.data, &here, &quiet).map_err(Problem::from)?;
+    problems.retain(|problem| problem.mod_id == mod_id);
+    let named = |found: trackprep::TrackProblem| {
+        Problem::new(&found.code, format!("{}: {}", found.id, found.message)).at(format!("tracks/{}/track.toml", found.id))
     };
     if problems.is_empty() { Ok(()) } else { Err(problems.into_iter().map(named).collect()) }
 }

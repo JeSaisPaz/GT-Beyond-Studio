@@ -23,7 +23,7 @@ my-mod/
   cars/<car id>/car.toml, model.glb, model.lod1.glb ... model.lod3.glb, *.png
   brands/<brand id>.toml  name, country, logo, every_days of a new brand
   data/cars.toml        changes of the game's own cars
-  liveries/<id>.toml, *.png  layers on a car of the game (`gt.livery.v1`, gtcore's `livery.rs`), and their pictures
+  liveries/<id>.toml, *.png  layers on a car of the game or of another mod (`gt.livery.v1`, gtcore's `livery.rs`), and their pictures
   menus/<page>.toml
   championships/<id>.toml
   page.toml  page/*.png the mod's page on the Workshop: bio, accent, videos, repository, shots; not in the mod
@@ -85,6 +85,13 @@ installed game (`show_livery`) and keeps it in memory; "Test in the game" paints
 use `areas/paint/tools.ts`. A build asks for `api = "^1.6"`, the first GT Beyond that paints liveries; so it does when a
 built car file has what 0.5.0 refuses (`gtcar::is_newer`): a copied car, paint with holes, or layers over several paint
 materials. A higher `api` of the author stays, and other mods keep theirs.
+A car of another mod is `<mod id>:<car id>`. `list_paintable_cars` gives those of the mods installed in the player's GT
+Beyond (`<data folder>/mods`), `add_livery` puts the mod into `depends`, and a build asks for `api = "^1.7"`. The view gets
+such a car from `carpaint::ModCar::view`: the author's `.gtcar` with its paint laid out anew. `show_livery` says as `changed`
+that the mod gave the car another model since; `accept_livery_car` keeps the livery for the car with the `car_sha256` that was shown.
+`remove_livery` says `still_needs` when no livery is for a car of that mod any more: `depends` stays until the author takes it out.
+The paint of such a car is laid out by the same program once more (`carpaint::LAY_OUT`, in `studio_app::start`), 60 seconds at most. "Test in the game" starts the
+mods the project needs too, in their newest installed version, but none that asks for a permission.
 The id ends in six letters of the car it is for (`night_racer_425f0c`), so that a painted car a player bought never turns
 into one of another car. `game_state` says how far the painting for a test is (`starting`), and `stop_game` ends it.
 
@@ -103,7 +110,8 @@ A picture on the paint of an author's own model covers the colours, as in the ga
 
 ### Over one colour
 `add_livery`, `paint_livery` and `show_livery` say as `over_one_colour` what an author may not expect: `trim` for a car the
-game sells in one colour, whose trim may be painted too, and `stickers` where numbers and sponsors of the game stay.
+game sells in one colour, whose trim may be painted too, `stickers` where numbers and sponsors of the game stay, and
+`pictures` for a car of a mod whose author painted pictures on it: they go under one colour.
 
 ## How a crate plugs in
 A crate of an area (`crates/studio-<area>`) has **no window code, does not print, does not depend on `studio-core`**

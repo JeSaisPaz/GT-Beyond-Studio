@@ -102,10 +102,26 @@ pub fn read_text(project: &Path, file: &str) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| Problem::new(crate::E_VALUE, format!("{file} is not a text file.")).at(file))
 }
 
-/// A file anywhere on this PC that the user chose.
+/// A file anywhere on this PC that the user chose. What is of a game disc, or converted from one, is not taken.
 pub fn read_outside(path: &Path) -> Result<Vec<u8>> {
     let name = path.display().to_string();
-    read_path(path, &name, MAX_FILE)?.ok_or_else(|| Problem::new(E_MISSING, format!("There is no file {name}.")))
+    let bytes = read_path(path, &name, MAX_FILE)?.ok_or_else(|| Problem::new(E_MISSING, format!("There is no file {name}.")))?;
+    not_of_a_disc(path, &bytes)?;
+    Ok(bytes)
+}
+
+/// Refuses the file at `path`, whose bytes, or first [`gtcore::disc_content::HEAD`] of them, are `bytes`, when it is of
+/// a game disc.
+pub fn not_of_a_disc(path: &Path, bytes: &[u8]) -> Result<()> {
+    let file = path.file_name().and_then(|f| f.to_str()).unwrap_or_default();
+    match gtcore::disc_content::found(file, bytes) {
+        None => Ok(()),
+        Some(what) => {
+            let name = path.display().to_string();
+            let text = format!("{name} is {what}. What comes from a game disc cannot be put into a mod.");
+            Err(Problem::new(crate::E_DISC, text).at(&name))
+        }
+    }
 }
 
 fn read_path(path: &Path, name: &str, limit: u64) -> Result<Option<Vec<u8>>> {

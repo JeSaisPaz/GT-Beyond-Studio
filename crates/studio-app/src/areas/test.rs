@@ -23,8 +23,12 @@ pub enum Do {
     /// Where the installed GT Beyond is.
     FindGame,
     /// Build the mod, paint the cars of its liveries and start the game with it, in a window and with a save of its own. The game's pictures that show on its
-    /// screens are kept for `game_pictures`.
-    StartGame,
+    /// screens are kept for `game_pictures`. With a track of the project, a race on it with three opponents starts when the game's
+    /// main menu opens.
+    StartGame {
+        #[serde(default)]
+        track: Option<String>,
+    },
     /// End the game that the Studio started, or stop a `start_game` that still paints.
     StopGame,
     /// Whether the game runs, how many cars of how many are painted while it is `starting`, and what the mod's scripts and the game said since line `from`.
@@ -99,7 +103,7 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
     };
     match command {
         Do::FindGame => value(game::find(&studio.settings())?),
-        Do::StartGame => {
+        Do::StartGame { track } => {
             let cancel = Arc::new(AtomicBool::new(false));
             {
                 let mut now = lock(&starting);
@@ -119,7 +123,15 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
             let project = studio.project()?;
             let held = build::hold(&project)?;
             let built = build::build(studio, &project, &held)?;
-            *studio.game() = Some(game::start(&game, &build::folder(&project), &studio.folder, &job)?);
+            let mod_folder = build::folder(&project);
+            let test = match &track {
+                Some(track) => {
+                    let of = gtcore::Manifest::load(&mod_folder).map_err(Problem::from)?.id;
+                    Some(crate::areas::tracks::test_race(studio, &project, track, &of)?)
+                }
+                None => None,
+            };
+            *studio.game() = Some(game::start(&game, &mod_folder, test.as_deref(), &studio.folder, &job)?);
             Ok(built)
         }
         Do::StopGame => {

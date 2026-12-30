@@ -36,6 +36,13 @@ export interface LiveryEntry {
   problems: Problem[];
 }
 
+/** `tracks/<id>/track.toml` and its model. */
+export interface TrackEntry {
+  id: string;
+  name: string;
+  has_model: boolean;
+}
+
 export interface Manifest {
   id: string;
   name: string;
@@ -55,6 +62,7 @@ export interface Project {
   cars: CarEntry[];
   brands: BrandEntry[];
   liveries: LiveryEntry[];
+  tracks: TrackEntry[];
   files: FileEntry[];
   can_undo: boolean;
   can_redo: boolean;

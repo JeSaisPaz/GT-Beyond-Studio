@@ -1,0 +1,8 @@
+/* A track's own rows: what an object is, in its colour in the view, and what is wrong. */
+.track-object { border-left: 4px solid var(--colour); padding-left: 8px; }
+.track-object[aria-current=true] { background: var(--well); border-radius: 0 4px 4px 0; }
+.track-fault { align-items: baseline; }
+.track-fault[aria-current=true] { outline: 1px solid var(--value); }
+.track-stops { color: var(--bad); }
+.track-warns { color: #f0c01d; }
+.track-empty { max-width: 560px; }

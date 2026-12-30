@@ -16,16 +16,21 @@ fn main() {
     let root = std::env::temp_dir().join(format!("studio-liveries-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let game = std::env::var_os("GT_BEYOND_HOME").map(PathBuf::from);
-    let tests: [(&str, &dyn Fn(&Path)); 6] = [
+    let tests: [(&str, &dyn Fn(&Path)); 10] = [
         ("without_a_built_game_the_list_says_what_to_do", &without_a_built_game_the_list_says_what_to_do),
         ("undo_takes_back_one_layer", &undo_takes_back_one_layer),
         ("layers_of_a_livery_are_as_those_of_a_car", &layers_of_a_livery_are_as_those_of_a_car),
         ("a_picture_comes_in_as_the_launcher_takes_it", &a_picture_comes_in_as_the_launcher_takes_it),
         ("a_build_asks_for_a_game_that_paints", &a_build_asks_for_a_game_that_paints),
         ("a_test_names_every_livery_that_cannot_be_painted", &a_test_names_every_livery_that_cannot_be_painted),
+        ("a_car_of_an_installed_mod_is_painted", &a_car_of_an_installed_mod_is_painted),
+        ("a_car_its_mod_changed_is_said_and_can_be_kept", &a_car_its_mod_changed_is_said_and_can_be_kept),
+        ("the_last_livery_for_a_mod_leaves_it_needed_and_says_so", &the_last_livery_for_a_mod_leaves_it_needed_and_says_so),
+        ("a_test_takes_the_mods_along_that_it_needs", &a_test_takes_the_mods_along_that_it_needs),
     ];
-    let with_game: [(&str, &dyn Fn(&Path, &Path)); 13] = [
+    let with_game: [(&str, &dyn Fn(&Path, &Path)); 14] = [
         ("the_games_cars_are_listed", &the_games_cars_are_listed),
+        ("cars_of_mods_are_listed_too", &cars_of_mods_are_listed_too),
         ("a_colour_is_one_step", &a_colour_is_one_step),
         ("the_project_never_holds_the_model", &the_project_never_holds_the_model),
         ("a_name_never_comes_back_for_another_car", &a_name_never_comes_back_for_another_car),
@@ -267,6 +272,171 @@ fn the_games_cars_are_listed(dir: &Path, game: &Path) {
     let integra = cars.iter().find(|car| car["id"] == "integra_r_98").unwrap();
     assert!(integra["name"].as_str().unwrap().contains("INTEGRA") && integra["maker"] == "Honda", "{integra}");
     assert_eq!(t.code("add_livery", json!({ "car": "no_such_car", "name": "x" })), "E_PSP_NO_CAR");
+}
+
+/// Installs the mod `fox-pack` in the game at `data`: a car with a model of its own, and one with that of a car of the game.
+/// Its body is `length` long and see-through red with a picture on it.
+fn install_foxes(data: &Path, length: f32, more: &str) {
+    use gtcar::{Car, Colour, Material, MaterialKind, Mesh, Part, PartKind, Picture, Vertex};
+    let mut mesh = Mesh::default();
+    for axis in 0..3 {
+        for side in [-0.5f32, 0.5] {
+            let (u, v, first) = ((axis + 1) % 3, (axis + 2) % 3, mesh.vertices.len() as u32);
+            let size = [1.7, 1.0, length];
+            for (a, b) in [(0.0f32, 0.0f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+                let mut position = [0.0, 0.7, 0.0];
+                position[axis] += side * size[axis];
+                position[u] += (a - 0.5) * size[u];
+                position[v] += (b - 0.5) * size[v];
+                mesh.vertices.push(Vertex { position, uv: [a, b], ..Vertex::default() });
+            }
+            let corners = if side > 0.0 { [0, 1, 2, 0, 2, 3] } else { [0, 2, 1, 0, 3, 2] };
+            mesh.indices.extend(corners.map(|corner| first + corner));
+        }
+    }
+    let paint = Material {
+        kind: MaterialKind::Paint, colour: [1.0; 4], glow: [0.0; 3], roughness: 0.4, metal: 0.0, colour_picture: Some(0), normal_picture: None,
+        surface_picture: None, two_sided: false, cut_out: false, game_light: false,
+    };
+    let dots: Vec<u8> = (0..64u8).flat_map(|n| [255, 255, 0, if n < 8 { 255 } else { 0 }]).collect();
+    let mut wheel = Mesh { material: 1, ..mesh.clone() };
+    wheel.vertices.iter_mut().for_each(|vertex| vertex.position = vertex.position.map(|v| v / 8.0));
+    let part = |kind, pivot, mesh: &Mesh| Part { kind, pivot, turn: None, levels: vec![vec![mesh.clone()]] };
+    use PartKind::{Body, WheelFrontLeft, WheelFrontRight, WheelRearLeft, WheelRearRight};
+    let wheels = [(WheelFrontLeft, 0.8, 1.2), (WheelFrontRight, -0.8, 1.2), (WheelRearLeft, 0.8, -1.2), (WheelRearRight, -0.8, -1.2)];
+    let car = Car {
+        parts: std::iter::once(part(Body, [0.0; 3], &mesh)).chain(wheels.map(|(kind, x, z)| part(kind, [x, 0.3, z], &wheel))).collect(),
+        materials: vec![paint, Material { kind: MaterialKind::Rubber, colour_picture: None, ..paint }],
+        pictures: vec![Picture::colour(8, 8, &dots).unwrap()],
+        colours: vec![Colour { name: "Red".into(), paint: [1.0, 0.0, 0.0], metallic: 0.0, pearl: [0.0; 3], pearl_strength: 0.0, design: false }],
+        eye: None,
+    };
+    let dir = data.join("mods/fox-pack/1.0.0");
+    fs::create_dir_all(dir.join("cars")).unwrap();
+    fs::create_dir_all(dir.join("patches")).unwrap();
+    fs::write(dir.join("mod.toml"), format!("id = \"fox-pack\"\nname = \"Foxes\"\nversion = \"1.0.0\"\nauthor = \"t\"\ngame = \"UCES01245@2.00\"\napi = \"^1.7\"\n{more}")).unwrap();
+    fs::write(dir.join("cars/fox.gtcar"), gtcar::write(&car).unwrap()).unwrap();
+    let cars = r#"{"format":"gt.content.v1","table":"car","ops":[
+        {"op":"upsert","row":"fox","fields":{"like":"s2000_99","name":"Fox","model":"cars/fox.gtcar"}},
+        {"op":"upsert","row":"plain","fields":{"like":"integra_r_98","name":"Plain fox"}},
+        {"op":"upsert","row":"l_night","fields":{"like":"fox-pack:fox","name":"Night","model":"made:night"}}]}"#;
+    fs::write(dir.join("patches/cars.json"), cars).unwrap();
+}
+
+fn cars_of_mods_are_listed_too(dir: &Path, game: &Path) {
+    let data = stand_in(dir, Some(game));
+    install_foxes(&data, 4.0, "");
+    let t = Temp::new(dir, &data);
+    let cars = t.ok("list_paintable_cars", json!({}));
+    let cars = cars.as_array().unwrap();
+    let first: Vec<_> = cars[..3].iter().map(|car| (car["id"].as_str().unwrap(), car["name"].as_str().unwrap(), car["maker"].as_str().unwrap())).collect();
+    // Not the one that is painted already.
+    assert_eq!(first[..2], [("fox-pack:fox", "Fox", "Foxes"), ("fox-pack:plain", "Plain fox", "Foxes")]);
+    assert!(!first[2].0.contains(':') && cars.len() > 800);
+    // One with the model of the game's car is painted as that one.
+    let id = t.ok("add_livery", json!({ "car": "fox-pack:plain", "name": "Night", "paint": "#1c4fa0" }))["livery"].clone();
+    t.ok("add_layer", json!({ "livery": id, "kind": "text", "text": "GT" }));
+    let shown = t.ok("show_livery", json!({ "livery": id }));
+    assert_eq!((&shown["changed"], &shown["over_one_colour"]), (&json!(false), &Value::Null));
+    t.ok("render_livery", json!({ "livery": id }));
+}
+
+fn a_car_of_an_installed_mod_is_painted(dir: &Path) {
+    let data = stand_in(dir, None);
+    install_foxes(&data, 4.0, "");
+    let t = Temp::new(dir, &data);
+    let manifest = |file: &str| gtcore::Manifest::load(t.project().join(file)).unwrap();
+    let before = fs::read(t.project().join("mod.toml")).unwrap();
+    let id = t.ok("add_livery", json!({ "car": "fox-pack:fox", "name": "Night" }))["livery"].clone();
+    assert_eq!(manifest("").depends, ["fox-pack"]);
+    assert_eq!((&t.livery()["livery"]["car"], &t.livery()["livery"]["base"]), (&json!("fox-pack:fox"), &json!("#ff0000")));
+    t.ok("undo", json!({}));
+    assert_eq!(fs::read(t.project().join("mod.toml")).unwrap(), before, "one step");
+    t.ok("redo", json!({}));
+
+    // On the roof, where it finds the paint by itself.
+    t.ok("add_layer", json!({ "livery": id, "kind": "stripes", "paint": "#ffffff" }));
+    assert_eq!(t.layers()[0]["position"], json!([0.0, 1.2, 0.0]));
+    let shown = t.ok("show_livery", json!({ "livery": id }));
+    assert_eq!((&shown["changed"], &shown["over_one_colour"]["what"]), (&json!(false), &json!("pictures")));
+    assert_eq!(shown["car"]["materials"].as_object().unwrap().values().filter(|is| is["kind"] == "paint").count(), 1);
+    let dots = pixels(&t.ok("paint_preview", json!({ "livery": id, "size": 256 })));
+    let has = |dots: &image::RgbaImage, colour: [u8; 3]| dots.pixels().filter(|dot| dot.0[..3] == colour).count() > 100;
+    assert!([[255, 0, 0], [255, 255, 0], [255, 255, 255]].into_iter().all(|colour| has(&dots, colour)));
+    let done = t.ok("paint_livery", json!({ "livery": id, "paint": "#1c4fa0" }));
+    assert_eq!(done["over_one_colour"]["what"], "pictures");
+    let dots = pixels(&t.ok("paint_preview", json!({ "livery": id, "size": 256 })));
+    assert!(has(&dots, [0x1c, 0x4f, 0xa0]) && !has(&dots, [255, 255, 0]));
+    for race in [false, true] {
+        assert!(t.ok("render_livery", json!({ "livery": id, "race": race }))["data"].as_str().unwrap().len() > 1000);
+    }
+
+    // The mod asks for a GT Beyond that knows such cars, and holds nothing of this one.
+    t.ok("build", json!({}));
+    assert_eq!((manifest("").api.as_str(), manifest("build/mod").api.as_str()), ("^1", "^1.7"));
+    assert!(all_files(&t.project()).iter().all(|file| !file.to_string_lossy().ends_with(".gtcar")));
+    assert_eq!(t.code("add_livery", json!({ "car": "fox-pack:l_night", "name": "x" })), "E_LIVERY_OTHER_CAR");
+    assert_eq!(t.code("add_livery", json!({ "car": "wolf-pack:wolf", "name": "x" })), "E_DEP_MISSING");
+}
+
+fn a_car_its_mod_changed_is_said_and_can_be_kept(dir: &Path) {
+    let data = stand_in(dir, None);
+    install_foxes(&data, 4.0, "");
+    let t = Temp::new(dir, &data);
+    let id = t.ok("add_livery", json!({ "car": "fox-pack:fox", "name": "Night" }))["livery"].clone();
+    t.ok("add_layer", json!({ "livery": id, "kind": "stripes" }));
+    install_foxes(&data, 4.4, "");
+    let seen = || {
+        let shown = t.ok("show_livery", json!({ "livery": id }));
+        (shown["changed"].clone(), shown["car_sha256"].clone())
+    };
+    let (changed, looked_at) = seen();
+    assert_eq!(changed, true);
+    t.ok("render_livery", json!({ "livery": id }));
+    // Changed once more before he says so: that car he has not seen.
+    install_foxes(&data, 4.8, "");
+    assert_eq!(t.code("accept_livery_car", json!({ "livery": id, "car_sha256": looked_at })), "E_CAR_CHANGED");
+    let (changed, looked_at) = seen();
+    assert_eq!(changed, true);
+    t.ok("accept_livery_car", json!({ "livery": id, "car_sha256": looked_at }));
+    assert_eq!(seen(), (json!(false), looked_at));
+    fs::remove_dir_all(data.join("mods")).unwrap();
+    assert_eq!(t.code("show_livery", json!({ "livery": id })), "E_DEP_MISSING");
+}
+
+fn the_last_livery_for_a_mod_leaves_it_needed_and_says_so(dir: &Path) {
+    let data = stand_in(dir, None);
+    install_foxes(&data, 4.0, "");
+    let t = Temp::new(dir, &data);
+    t.ok("set", json!({ "file": "mod.toml", "key": ["depends"], "value": ["other-mod"] }));
+    let [one, two] = ["One", "Two"].map(|name| t.ok("add_livery", json!({ "car": "fox-pack:fox", "name": name }))["livery"].clone());
+    assert_eq!(t.ok("remove_livery", json!({ "livery": one })).get("still_needs"), None, "the other one needs it");
+    let needs = t.ok("remove_livery", json!({ "livery": two }))["still_needs"].clone();
+    assert_eq!(needs, json!({ "mod": "fox-pack", "name": "Foxes", "others": ["other-mod"] }));
+    let depends = || gtcore::Manifest::load(t.project()).unwrap().depends;
+    assert_eq!(depends(), ["other-mod", "fox-pack"], "nothing goes without a word");
+    t.ok("set", json!({ "file": "mod.toml", "key": ["depends"], "value": needs["others"] }));
+    assert_eq!(depends(), ["other-mod"]);
+}
+
+fn a_test_takes_the_mods_along_that_it_needs(dir: &Path) {
+    let data = stand_in(dir, None);
+    install_foxes(&data, 4.0, "");
+    let t = Temp::new(dir, &data);
+    t.ok("add_livery", json!({ "car": "fox-pack:fox", "name": "Night" }));
+    t.ok("start_game", json!({}));
+    let profile: Value = serde_json::from_slice(&fs::read(data.join("profiles/studio/profile.resolved.json")).unwrap()).unwrap();
+    let ids: Vec<_> = profile["mods"].as_array().unwrap().iter().map(|one| one["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["fox-pack", "my-mod"]);
+    let until = Instant::now() + std::time::Duration::from_secs(20);
+    while t.ok("game_state", json!({}))["running"] == true {
+        assert!(Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    install_foxes(&data, 4.0, "unsafe = true\n");
+    assert_eq!(t.code("start_game", json!({})), "E_NEEDS_PERMISSION");
+    fs::remove_dir_all(data.join("mods")).unwrap();
+    assert_eq!(t.code("start_game", json!({})), "E_DEP_MISSING");
 }
 
 fn a_colour_is_one_step(dir: &Path, game: &Path) {

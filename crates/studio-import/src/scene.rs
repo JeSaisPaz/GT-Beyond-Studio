@@ -4,12 +4,14 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
-use glam::Vec3;
+use glam::{DMat4, Vec3};
 use image::{DynamicImage, ImageFormat, ImageReader, Limits};
 use serde_json::{Map, Value, json};
 
+use crate::track::{Geometry, MAX_PLACED, Paint, Pixels, Placing, Shape};
 use crate::{
-    ImportError, MAX_ALL_FILES, MAX_TRIANGLES, MAX_VERTICES, Note, PartInfo, PictureInfo, Report,
+    ImportError, MAX_ALL_FILES, MAX_TRACK_FILE, MAX_TRIANGLES, MAX_VERTICES, Note, PartInfo,
+    PictureInfo, Report,
 };
 
 /// Larger pictures are made smaller.
@@ -111,6 +113,10 @@ struct Picture {
 pub(crate) struct Scene {
     /// The model is only checked: pictures are read, not kept.
     pub only_checked: bool,
+    /// Pictures are not looked at.
+    pub no_pictures: bool,
+    /// Set for a race track: where each thing stands (name, part, matrix). The parts are then in their own space.
+    pub track: Option<Vec<(String, usize, DMat4)>>,
     pub parts: Vec<Part>,
     pub materials: Vec<Material>,
     textures: Vec<Texture>,
@@ -180,6 +186,161 @@ impl Scene {
             self.parts.push(Part { name, prims });
         }
         Ok(())
+    }
+
+    /// Stands `part` somewhere in a track.
+    pub(crate) fn place(
+        &mut self,
+        name: String,
+        part: usize,
+        matrix: DMat4,
+    ) -> Result<(), ImportError> {
+        let placed = self.track.get_or_insert_default();
+        if placed.len() >= MAX_PLACED {
+            return Err(ImportError::too_big());
+        }
+        if matrix.to_cols_array().iter().any(|v| v.abs() > 1e7) {
+            return Err(ImportError::damaged(
+                "some things are absurdly large or far away",
+            ));
+        }
+        placed.push((name, part, matrix));
+        Ok(())
+    }
+
+    /// A race track as it is: no turning, no moving, the names of its things.
+    pub(crate) fn finish_track(mut self) -> Result<(Report, Vec<u8>), ImportError> {
+        if self.triangles == 0 {
+            return Err(empty());
+        }
+        let mut used = HashSet::new();
+        for (i, part) in self.parts.iter_mut().enumerate() {
+            part.name = unique(&mut used, &clean(&part.name, &format!("shape {}", i + 1)));
+        }
+        used.clear();
+        for (i, material) in self.materials.iter_mut().enumerate() {
+            material.name = unique(
+                &mut used,
+                &clean(&material.name, &format!("material {}", i + 1)),
+            );
+        }
+        for (name, ..) in self.track.iter_mut().flatten() {
+            *name = clean(name, "thing");
+        }
+        let (min, max) = self.placed_bounds();
+        let glb = self.glb()?;
+        Ok((self.report(max - min), glb))
+    }
+
+    /// The box of a track: of the corners of every placed shape's box.
+    fn placed_bounds(&self) -> (Vec3, Vec3) {
+        let boxes: Vec<(Vec3, Vec3)> = self
+            .parts
+            .iter()
+            .map(|part| {
+                let points = part.prims.iter().flat_map(|p| &p.positions);
+                points.fold((Vec3::MAX, Vec3::MIN), |(min, max), &p| {
+                    (min.min(p.into()), max.max(p.into()))
+                })
+            })
+            .collect();
+        let mut all = (Vec3::MAX, Vec3::MIN);
+        for (_, part, matrix) in self.track.iter().flatten() {
+            let (min, max) = boxes[*part];
+            for corner in 0..8 {
+                let pick = |bit: usize, a: f32, b: f32| if corner >> bit & 1 == 0 { a } else { b };
+                let p = glam::Vec3::new(
+                    pick(0, min.x, max.x),
+                    pick(1, min.y, max.y),
+                    pick(2, min.z, max.z),
+                );
+                let p = matrix.as_mat4().transform_point3(p);
+                all = (all.0.min(p), all.1.max(p));
+            }
+        }
+        all
+    }
+
+    /// What a track's model holds; `scenery`: with all that the built track needs.
+    pub(crate) fn geometry(mut self, scenery: bool) -> Result<Geometry, ImportError> {
+        if self.triangles == 0 {
+            return Err(empty());
+        }
+        let mut geometry = Geometry::default();
+        if scenery {
+            for picture in std::mem::take(&mut self.pictures) {
+                let image = image::load_from_memory_with_format(&picture.png, ImageFormat::Png)
+                    .map_err(|_| ImportError::damaged("a picture of the model cannot be read"))?
+                    .into_rgba8();
+                let (width, height) = image.dimensions();
+                geometry.pictures.push(Pixels {
+                    width,
+                    height,
+                    rgba: image.into_raw(),
+                });
+            }
+        }
+        let picture = |t: Option<usize>| {
+            let t = self.textures.get(t?)?;
+            (t.picture < geometry.pictures.len()).then_some(t.picture as u32)
+        };
+        let materials: Vec<Paint> = self
+            .materials
+            .iter()
+            .map(|m| Paint {
+                name: m.name.clone(),
+                colour: [m.color[0], m.color[1], m.color[2]],
+                roughness: m.roughness,
+                metal: m.metallic,
+                glow: m.emissive.into_iter().fold(0.0, f32::max),
+                cut_out: m.alpha_mode != "OPAQUE",
+                two_sided: m.double_sided,
+                pictures: [
+                    m.color_texture,
+                    m.normal_texture,
+                    m.metal_rough_texture,
+                    m.emissive_texture,
+                ]
+                .map(picture),
+            })
+            .collect();
+        geometry.materials = materials;
+        // The shapes of a part are one for each material.
+        let mut shapes = Vec::with_capacity(self.parts.len());
+        for part in self.parts {
+            let first = geometry.meshes.len();
+            for prim in part.prims {
+                geometry.meshes.push(Shape {
+                    material: prim.material.map(|m| m as u32),
+                    points: prim.positions,
+                    normals: if scenery { prim.normals } else { Vec::new() },
+                    uvs: if scenery { prim.uvs } else { Vec::new() },
+                    triangles: prim.indices.as_chunks::<3>().0.to_vec(),
+                });
+            }
+            shapes.push(first..geometry.meshes.len());
+        }
+        let mut objects: HashMap<String, u32> = HashMap::new();
+        for (name, part, matrix) in self.track.unwrap_or_default() {
+            let next = geometry.objects.len() as u32;
+            let object = *objects.entry(name.clone()).or_insert(next);
+            if object == next {
+                geometry.objects.push(name);
+            }
+            let columns = matrix.as_mat4().to_cols_array_2d();
+            let rows = std::array::from_fn(|r| std::array::from_fn(|c| columns[c][r]));
+            for mesh in shapes[part].clone() {
+                if geometry.placed.len() >= MAX_PLACED {
+                    return Err(ImportError::too_big());
+                }
+                geometry.placed.push(Placing {
+                    object,
+                    mesh: mesh as u32,
+                    matrix: rows,
+                });
+            }
+        }
+        Ok(geometry)
     }
 
     /// The picture known as `key`; `load` gives its bytes the first time. `None`: left out, and
@@ -548,12 +709,18 @@ impl Scene {
             .iter()
             .map(|m| material_json(m, &mut extensions))
             .collect();
-        let nodes: Vec<Value> = self
-            .parts
-            .iter()
-            .enumerate()
-            .map(|(i, p)| json!({"name": p.name, "mesh": i}))
-            .collect();
+        let nodes: Vec<Value> = match &self.track {
+            Some(placed) => placed
+                .iter()
+                .map(|(name, part, matrix)| json!({"name": name, "mesh": part, "matrix": matrix.to_cols_array()}))
+                .collect(),
+            None => self
+                .parts
+                .iter()
+                .enumerate()
+                .map(|(i, p)| json!({"name": p.name, "mesh": i}))
+                .collect(),
+        };
         let mut root = json!({
             "asset": {"version": "2.0", "generator": "GT Beyond Studio"},
             "scene": 0,
@@ -594,7 +761,12 @@ impl Scene {
         let mut text = root.to_string().into_bytes();
         text.resize(text.len().next_multiple_of(4), b' ');
         let total = 12 + 8 + text.len() + 8 + bin.len();
-        if total as u64 > MAX_ALL_FILES {
+        let most = if self.track.is_some() {
+            MAX_TRACK_FILE
+        } else {
+            MAX_ALL_FILES
+        };
+        if total as u64 > most {
             return Err(ImportError::too_big());
         }
         let mut glb = Vec::with_capacity(total);

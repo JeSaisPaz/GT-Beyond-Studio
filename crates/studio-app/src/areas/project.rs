@@ -217,6 +217,7 @@ fn info(studio: &Studio) -> Answer {
         "cars": project::cars(&folder, &all),
         "brands": project::brands(&folder, &all),
         "liveries": project::liveries(&folder, &all),
+        "tracks": project::tracks(&folder, &all),
         "files": all,
         "can_undo": history.at > 0,
         "can_redo": history.steps.last().is_some_and(|last| last.number > history.at),

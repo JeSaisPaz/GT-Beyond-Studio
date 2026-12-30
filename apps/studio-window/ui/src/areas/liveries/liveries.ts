@@ -1,5 +1,5 @@
-// Liveries: the player's own cars of the game, painted. The mod holds the layers; the view shows the car from the game
-// that is installed here. Selections: `<id>` a livery.
+// Liveries: the player's own cars of the game, or of mods in it, painted. The mod holds the layers; the view shows the car
+// from the game that is installed here. Selections: `<id>` a livery.
 
 import type { App, Area, LiveryEntry, OpenArea, Tool, TreeNode } from "../../app.js";
 import { fill, h, icon } from "../../dom.js";
@@ -11,7 +11,7 @@ import { settingsDialog } from "../../shell/settings.js";
 import { Model } from "../../view3d/model.js";
 import { View } from "../../view3d/view.js";
 import type { CarFile } from "../cars/car.js";
-import { paintNotes, type OverOneColour } from "./notes.js";
+import { modOf, paintNotes, type OverOneColour } from "./notes.js";
 import { pickGameCar, type GameCar } from "../cars/data.js";
 import { layerTools, type LayerTools, type Subject } from "../paint/tools.js";
 
@@ -20,10 +20,13 @@ const FOLDER = "liveries/";
 const TYPES = ["png", "jpg", "jpeg", "svg"];
 
 let painter: LayerTools | null = null;
-/** The game's cars that can be painted, or why there are none. */
+/** The cars that can be painted, or why there are none. */
 let cars: { list: GameCar[] } | { problem: Problem } | null = null;
 
-const carName = (id: string): string => (cars && "list" in cars && cars.list.find((car) => car.id === id)?.name) || id;
+const carOf = (id: string): GameCar | null => (cars && "list" in cars && cars.list.find((car) => car.id === id)) || null;
+const carName = (id: string): string => carOf(id)?.name ?? id;
+/** Of a car of a mod the list says the mod's name as its maker. */
+const modName = (car: string): string => carOf(car)?.maker ?? modOf(car)!;
 
 async function readCars(app: App): Promise<void> {
   if (cars && "list" in cars) return;
@@ -48,7 +51,7 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
   holder.append(over, facts);
 
   /** The car in the view: it stays for another livery of the same car. */
-  let shown: { key: string; model: Model; car: CarFile; over_one_colour: OverOneColour } | null = null;
+  let shown: { key: string; model: Model; car: CarFile; over_one_colour: OverOneColour; car_sha256: string; changed: boolean } | null = null;
   let loading = "";
   /** Why the car of the chosen livery cannot be shown. */
   let failed: Problem | null = null;
@@ -87,16 +90,24 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
     shown = null;
     view.show(null);
     app.say(t("liveries.loading"));
-    const reply = await app.ask<{ model: string; car: CarFile; over_one_colour: OverOneColour }>("show_livery", { livery: entry.id });
+    const reply = await app.ask<{ model: string; car: CarFile; over_one_colour: OverOneColour; car_sha256: string; changed: boolean }>("show_livery", { livery: entry.id });
     const model = reply.value ? await Model.load(fromBase64(reply.value.model)) : null;
     if (closed || key !== loading) return model?.dispose();
     app.say("");
     if (model) {
-      shown = { key, model, car: reply.value!.car, over_one_colour: reply.value!.over_one_colour };
+      const { car, over_one_colour, car_sha256, changed } = reply.value!;
+      shown = { key, model, car, over_one_colour, car_sha256, changed };
       view.show(model);
       view.home();
     } else failed = reply.problems[0]!;
     app.refresh();
+    update();
+  }
+
+  /** Its mod may change the car once more after it was shown: then it is shown anew, and nothing is said of it. */
+  async function accept(livery: string, car_sha256: string): Promise<void> {
+    if (await app.run("accept_livery_car", { livery, car_sha256 })) return;
+    loading = "";
     update();
   }
 
@@ -147,6 +158,7 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
     if (current !== entry?.id) tools.reset();
     current = entry?.id ?? "";
     if (!entry?.livery) {
+      if (loading) app.say("");
       loading = "";
       failed = shown = null;
       view.show(null);
@@ -166,6 +178,8 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
         textField({ key: "livery.name", label: t("liveries.name"), value: livery.name, change: (name) => name && void app.set(file, ["name"], name) }),
         fact(t("liveries.car"), carName(livery.car)),
         h("p.note", {}, t("liveries.soldNote", { car: carName(livery.car), name: livery.name })),
+        ...(modOf(livery.car) ? [h("p.note", {}, t("liveries.modNote", { mod: modName(livery.car) }))] : []),
+        ...(shown?.key === keyOf(entry) && shown.changed ? changedNote(modName(livery.car), accept.bind(null, entry.id, shown.car_sha256)) : []),
         buttons(
           button(t("liveries.test"), () => app.select("test", ""), { icon: "play", key: "livery.test" }),
           button(t("liveries.race"), () => void race(entry.id), { icon: "flag", key: "livery.race" }),
@@ -198,7 +212,32 @@ function open(app: App, holder: HTMLElement, panel: HTMLElement): OpenArea {
 }
 
 const removeButton = (app: App, livery: string): HTMLElement =>
-  button(t("liveries.remove"), () => void app.run("remove_livery", { livery }), { icon: "trash-2", key: `livery.remove.${livery}` });
+  button(t("liveries.remove"), () => void remove(app, livery), { icon: "trash-2", key: `livery.remove.${livery}` });
+
+/** The last livery for the cars of a mod leaves that mod needed: whether it stays so is for the author to say. */
+async function remove(app: App, livery: string): Promise<void> {
+  const done = await app.run<{ still_needs?: { mod: string; name: string; others: string[] } }>("remove_livery", { livery });
+  if (!done?.still_needs) return;
+  const { name, others } = done.still_needs;
+  const dialog = h("dialog.still-needs", {}, h("form", {},
+    h("h2", {}, icon("spray-can"), t("liveries.stillNeeds", { mod: name })),
+    h("p.note", {}, t("liveries.stillNeedsNote", { mod: name })),
+    buttons(
+      button(t("liveries.needNoMore"), () => {
+        dialog.close();
+        void app.set("mod.toml", ["depends"], others);
+      }, { kind: "main", key: "livery.need-no-more" }),
+      button(t("liveries.needStill"), () => dialog.close(), { key: "livery.need-still" }))));
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+}
+
+/** The car's mod changed it since the livery was made; the author looks whether it still fits, and says so. */
+export const changedNote = (mod: string, accept: () => unknown): HTMLElement[] => [
+  h("p.wrong", {}, t("liveries.changedNote", { mod })),
+  buttons(button(t("liveries.changedKeep"), () => void accept(), { icon: "check", key: "livery.accept" })),
+];
 
 /** What the properties show of a livery whose file has a mistake. */
 export const broken = (app: App, entry: LiveryEntry): HTMLElement =>

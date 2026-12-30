@@ -293,11 +293,13 @@ impl Studio {
     }
 }
 
-/// First thing in `main`, before any thread: does the work of the hidden mode in which this same program reads foreign
-/// files, locked in (`Some` is its exit code), and else finds the kit.
+/// First thing in `main`, before any thread: does the work of the hidden modes in which this same program reads foreign
+/// files, locked in, or lays out the paint of a stranger's car (`Some` is its exit code), and else finds the kit.
 pub fn start(args: &[String]) -> Option<i32> {
     match args {
         [mode, rest @ ..] if mode == "import-helper" => Some(studio_import::helper_main(rest)),
+        [mode, rest @ ..] if mode == trackprep::HELPER_MODE => Some(trackprep::helper_main(rest)),
+        [mode] if mode == carpaint::LAY_OUT => Some(carpaint::lay_out_for_another()),
         _ => {
             studio_core::kit::init();
             None

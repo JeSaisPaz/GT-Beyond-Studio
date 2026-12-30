@@ -15,6 +15,8 @@ pub const E_USAGE: &str = "E_USAGE";
 pub const E_PATH: &str = "E_PATH";
 pub const E_MISSING: &str = "E_MISSING";
 pub const E_EXISTS: &str = "E_EXISTS";
+/// A file of a game disc, or made from one.
+pub const E_DISC: &str = "E_DISC_CONTENT";
 
 pub type Result<T> = std::result::Result<T, Problem>;
 

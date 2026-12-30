@@ -624,8 +624,14 @@ fn bake(studio: &Studio, project: &Path, place: &Place, trial: &Trial, size: u32
                 problem.key = problem.key.map(|key| key.replacen("layers.", "layer.", 1));
                 problem.at(liveries::file_of(livery))
             }).collect::<Problems>();
-            let design = PaintDesign { over_original, ..design(&base, Some(&layers)).map_err(place)? };
-            liveries::with_car(studio, &held, |car| carpaint::bake_image(&car.marked.0, &design, project, size).map_err(place))
+            let mut design = PaintDesign { over_original, ..design(&base, Some(&layers)).map_err(place)? };
+            liveries::with_car(studio, &held, |car| {
+                // What the author of a mod's car painted lets his colour through.
+                if let Some(own) = car.own_colour.as_ref().filter(|_| over_original) {
+                    design.layers[0] = Layer::base(own.as_str());
+                }
+                carpaint::bake_image(&car.marked.0, &design, project, size).map_err(place)
+            })
         }
     }
 }

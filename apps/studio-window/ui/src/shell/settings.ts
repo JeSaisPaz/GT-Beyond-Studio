@@ -4,7 +4,7 @@ import { call, choose } from "../bridge.js";
 import { h } from "../dom.js";
 import { button, buttons, chooseField, pathField, textField } from "../fields.js";
 import { LANGUAGES, t } from "../i18n.js";
-import { openTutorials } from "./tutorials.js";
+import { communityButtons, openTutorials } from "./tutorials.js";
 
 export interface Settings {
   language?: string | null;
@@ -39,7 +39,7 @@ export async function settingsDialog(): Promise<void> {
     textField({ key: "author", label: t("start.author"), value: settings.author ?? "", change: set("author") }),
     place("game", "folder"), place("blender", "file"), place("git", "file"),
     h("h3", {}, t("doctor")), doctor,
-    buttons(button(t("tutorials"), openTutorials, { icon: "book-open", key: "tutorials" }), button(t("close"), () => dialog.close(), { kind: "main" })));
+    buttons(button(t("tutorials"), openTutorials, { icon: "book-open", key: "tutorials" }), ...communityButtons(), button(t("close"), () => dialog.close(), { kind: "main" })));
   document.body.append(dialog);
   void look();
   dialog.showModal();

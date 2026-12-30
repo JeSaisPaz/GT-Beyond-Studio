@@ -656,7 +656,13 @@ fn refusal(refused: Refusal) -> Vec<Problem> {
         return vec![Problem::new(publish::E_GITHUB_NEEDED, text)];
     }
     if refused.violations.is_empty() {
-        let code = if refused.status == 401 { E_SIGN_IN } else { "E_REFUSED" };
+        let code = match refused.code.as_str() {
+            _ if refused.status == 401 => E_SIGN_IN,
+            "large_needs_approved_mod" => "E_LARGE_FIRST",
+            "server_full" => "E_SERVER_FULL",
+            "upload_damaged" => "E_UPLOAD_DAMAGED",
+            _ => "E_REFUSED",
+        };
         return vec![Problem::new(code, refused.reason())];
     }
     refused.violations.into_iter().map(|v| Problem::new(&v.code, v.message).at(v.path)).collect()

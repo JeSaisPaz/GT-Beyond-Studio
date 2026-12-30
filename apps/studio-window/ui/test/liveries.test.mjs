@@ -6,8 +6,8 @@ import { Box3, Vector3 } from "three";
 import { page, settle } from "./page.mjs";
 
 const { window, t } = await page("cars", "paint", "liveries");
-const { broken } = await import("../src/areas/liveries/liveries.ts");
-const { paintNotes } = await import("../src/areas/liveries/notes.ts");
+const { broken, changedNote } = await import("../src/areas/liveries/liveries.ts");
+const { modOf, paintNotes } = await import("../src/areas/liveries/notes.ts");
 const { layerTools } = await import("../src/areas/paint/tools.ts");
 
 test("trim and stickers are named over one colour, for the cars they are true of", () => {
@@ -18,6 +18,38 @@ test("trim and stickers are named over one colour, for the cars they are true of
   assert.ok(notes(false, { what: "stickers" }).includes(stickers));
   assert.deepEqual(notes(false, null), [t("liveries.oneColourNote")]);
   for (const what of ["trim", "stickers"]) assert.deepEqual(notes(true, { what }), [t("liveries.ownNote")]);
+});
+
+test("a car of another mod is known by its id, and one that mod changed can be kept", () => {
+  assert.deepEqual([modOf("fox-pack:fox"), modOf("integra_r_98")], ["fox-pack", null]);
+  assert.ok(paintNotes(false, { what: "pictures" }).map((key) => t(key)).includes("What the car’s author painted goes under this colour."));
+  let kept = 0;
+  const note = document.createElement("div");
+  note.append(...changedNote("Fox pack", () => kept++));
+  assert.ok(note.textContent.includes("“Fox pack” has changed this car"), note.textContent);
+  note.querySelector("button").click();
+  assert.equal(kept, 1);
+});
+
+test("the last livery for a mod's cars asks whether the mod is still needed", async () => {
+  const ran = [];
+  let answer = { still_needs: { mod: "fox-pack", name: "Fox pack", others: ["hud"] } };
+  const app = { run: async () => answer, set: async (...what) => void ran.push(what) };
+  const press = async (key) => {
+    const panel = broken(app, { id: "night", livery: null, problems: [] });
+    panel.querySelector("button").click();
+    await settle();
+    const dialog = document.querySelector("dialog.still-needs");
+    if (key) assert.ok(dialog.textContent.includes("Your mod still needs “Fox pack”"), dialog.textContent);
+    dialog?.querySelector(`[data-key="${key}"]`).click();
+    return Boolean(dialog);
+  };
+  await press("livery.need-still");
+  assert.deepEqual([ran, document.querySelector("dialog")], [[], null]);
+  await press("livery.need-no-more");
+  assert.deepEqual([ran, document.querySelector("dialog")], [[["mod.toml", ["depends"], ["hud"]]], null]);
+  answer = {};
+  assert.equal(await press(null), false, "nothing to ask");
 });
 
 test("a livery with a mistake in its file says which and can be removed", () => {

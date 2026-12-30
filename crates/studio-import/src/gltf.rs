@@ -638,6 +638,9 @@ impl<'a> Reader<'a> {
         files: &mut dyn Files,
         scene: &mut Scene,
     ) -> Result<Option<usize>, ImportError> {
+        if scene.no_pictures {
+            return Ok(None);
+        }
         let image = get(&self.doc.images, source, "a picture")?;
         let file = image
             .uri
@@ -1043,6 +1046,11 @@ pub(crate) fn check(bytes: &[u8], scene: &mut Scene) -> Result<(), ImportError> 
     read(bytes, &mut NoFiles, scene)
 }
 
+/// A GLB that holds all its files, without the checking of what no surface uses.
+pub(crate) fn read_alone(bytes: &[u8], scene: &mut Scene) -> Result<(), ImportError> {
+    read(bytes, &mut NoFiles, scene)
+}
+
 /// A scene that is only checked: every part of the file, also those no surface uses, and no file
 /// outside it.
 pub(crate) fn read(
@@ -1155,10 +1163,14 @@ pub(crate) fn read(
         materials: HashMap::new(),
         primitives: 0,
     };
+    // Of a track: the part that holds a mesh, as it is and mirrored.
+    let mut shapes: HashMap<(usize, bool), Option<usize>> = HashMap::new();
     for i in visit {
         let node = &doc.nodes[i];
-        let Some(mesh) = node.mesh else { continue };
-        let mesh = get(&doc.meshes, mesh, "a mesh")?;
+        let Some(mesh_index) = node.mesh else {
+            continue;
+        };
+        let mesh = get(&doc.meshes, mesh_index, "a mesh")?;
 
         let mut name = if node.name.is_empty() {
             mesh.name.clone()
@@ -1175,7 +1187,7 @@ pub(crate) fn read(
         }
 
         let mut joints = Vec::new();
-        if let Some(skin) = node.skin {
+        if let Some(skin) = node.skin.filter(|_| scene.track.is_none()) {
             let skin = get(&doc.skins, skin, "a skeleton")?;
             if skin.joints.len() > MAX_NODES {
                 return Err(ImportError::too_big());
@@ -1225,6 +1237,33 @@ pub(crate) fn read(
                         )
                 })
                 .collect();
+        }
+        if scene.track.is_some() {
+            // Each shape once; where it stands, many times. A mirrored thing gets a mirrored shape of its own, so that
+            // no placing mirrors.
+            for place in places {
+                let size = place.determinant();
+                if !size.is_finite() || size == 0.0 || !place.is_finite() {
+                    continue;
+                }
+                let mirrored = size < 0.0;
+                let mirror =
+                    DMat4::from_scale(DVec3::new(if mirrored { -1.0 } else { 1.0 }, 1.0, 1.0));
+                let part = match shapes.get(&(mesh_index, mirrored)) {
+                    Some(&part) => part,
+                    None => {
+                        let prims = reader.mesh(mesh, mirror, &[], files, scene)?;
+                        let part = (!prims.is_empty()).then_some(scene.parts.len());
+                        scene.add(mesh.name.clone(), prims)?;
+                        shapes.insert((mesh_index, mirrored), part);
+                        part
+                    }
+                };
+                if let Some(part) = part {
+                    scene.place(name.clone(), part, place * mirror)?;
+                }
+            }
+            continue;
         }
         for place in places {
             let prims = reader.mesh(mesh, place, &joints, files, scene)?;

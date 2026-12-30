@@ -5,13 +5,13 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use carread::{CarFiles, GameCar, Stance};
 use serde_json::{Value, json};
 use studio_import::{Helper, ImportError, Limits, Report, import, import_with_limits};
 use studio_media::{
     AddMedia, EngineLoad, EngineRecording, Fit, PictureAdd, PictureOptions, SoundFormat,
     SoundOptions, add, game_pictures,
 };
-use carread::{CarFiles, GameCar, Stance};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -26,6 +26,10 @@ fn main() {
         (
             "glb_bakes_transforms_and_instances",
             glb_bakes_transforms_and_instances,
+        ),
+        (
+            "a_track_keeps_its_shapes_once_and_where_they_stand",
+            a_track_keeps_its_shapes_once_and_where_they_stand,
         ),
         (
             "gltf_reads_only_from_beside_the_file",
@@ -263,6 +267,68 @@ fn glb_bakes_transforms_and_instances(dir: &Path) {
         let corners = indices(name).map(|i| p[i]);
         assert!(up(&corners) > 0.0, "{name} faces down");
     }
+}
+
+/// A track is not turned, moved or baked: one shape however often it stands, and a mirrored one faces up still.
+fn a_track_keeps_its_shapes_once_and_where_they_stand(dir: &Path) {
+    let picture = png();
+    let mut bin = triangle();
+    bin.extend(&picture);
+    let mut root = one_triangle();
+    root["nodes"] = json!([
+        {"name": "road", "mesh": 0, "translation": [100, 2, 0]},
+        {"name": "road", "mesh": 0, "translation": [200, 0, 0]},
+        {"name": "grass", "mesh": 0, "scale": [-1, 1, 1]},
+    ]);
+    root["scenes"] = json!([{"nodes": [0, 1, 2]}]);
+    root["bufferViews"] = json!([
+        {"buffer": 0, "byteLength": 36},
+        {"buffer": 0, "byteOffset": 36, "byteLength": picture.len()},
+    ]);
+    root["meshes"][0]["primitives"][0]["material"] = json!(0);
+    root["materials"] =
+        json!([{"name": "Tar", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]);
+    root["textures"] = json!([{"source": 0}]);
+    root["images"] = json!([{"bufferView": 1, "mimeType": "image/png"}]);
+    let source = dir.join("ring.glb");
+    std::fs::write(&source, glb(root, &bin)).unwrap();
+    let out = dir.join("model.glb");
+    let report = studio_import::import_track(&source, &out).unwrap();
+    assert_eq!(report.triangles, 2, "one shape, and one mirrored");
+    let model = std::fs::read(&out).unwrap();
+
+    let (geometry, _) = studio_import::track_geometry(&model, false).unwrap();
+    assert_eq!(geometry.objects, ["road", "grass"]);
+    assert_eq!((geometry.meshes.len(), geometry.placed.len()), (2, 3));
+    assert!(geometry.pictures.is_empty() && geometry.meshes[0].normals.is_empty());
+    // Where the file placed them, in the file's metres.
+    let at = |i: usize| {
+        geometry.placed[i].apply(geometry.meshes[geometry.placed[i].mesh as usize].points[0])
+    };
+    let plain = geometry.meshes[geometry.placed[0].mesh as usize].points[0];
+    assert_close(at(0), [plain[0] + 100.0, plain[1] + 2.0, plain[2]]);
+    for placed in &geometry.placed {
+        let mesh = &geometry.meshes[placed.mesh as usize];
+        let [a, b, c] = mesh.triangles[0].map(|i| placed.apply(mesh.points[i as usize]));
+        let up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+        assert!(up > 0.0, "faces down");
+    }
+
+    let (scenery, _) = studio_import::track_geometry(&model, true).unwrap();
+    assert_eq!(scenery.pictures.len(), 1);
+    assert_eq!(
+        scenery.pictures[0].rgba.len(),
+        4 * (scenery.pictures[0].width * scenery.pictures[0].height) as usize
+    );
+    assert_eq!(scenery.materials[0].pictures[0], Some(0));
+    assert_eq!(
+        scenery.meshes[0].normals.len(),
+        scenery.meshes[0].points.len()
+    );
+
+    std::fs::write(dir.join("ring.obj"), "v 0 0 0").unwrap();
+    let refused = studio_import::import_track(&dir.join("ring.obj"), &out).unwrap_err();
+    assert_eq!(refused.code, "E_IMPORT_TYPE");
 }
 
 fn gltf_reads_only_from_beside_the_file(dir: &Path) {
@@ -880,7 +946,13 @@ fn pictures_and_sounds_are_read_by_the_helper(dir: &Path) {
     for key in &keys {
         std::fs::write(dump.join(format!("{key}.png")), png()).unwrap();
     }
-    std::fs::write(dump.join("pictures.tsv"), keys.iter().map(|key| format!("{key}\t-\n")).collect::<String>()).unwrap();
+    std::fs::write(
+        dump.join("pictures.tsv"),
+        keys.iter()
+            .map(|key| format!("{key}\t-\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
     let pictures = game_pictures(&dump, dir, "", &helper).unwrap();
     assert_eq!(pictures.len(), 70);
     assert!(

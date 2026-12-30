@@ -1,13 +1,14 @@
-//! Liveries: cars of the game, painted. The mod holds the layers alone (`gtcore::livery`); the view gets the car from the
+//! Liveries: cars of the game, or of mods that are installed in it, painted. The mod holds the layers alone (`gtcore::livery`); the view gets the car from the
 //! game installed here, and the launcher of each player paints it on his own. The layers' commands are in `paint`.
 
 use std::path::{Component, Path, PathBuf};
 
 use base64::Engine;
 use carpaint::car::{CarFile, Finish};
-use carpaint::{Built, Marked, Shown};
+use carpaint::{Built, Layouts, Marked, ModCar, Shown, Source};
 use carread::{CarFiles, Game};
-use gtcore::livery::{Gathered, Livery, E_LIVERY_MODEL, FOLDER, SCHEMA};
+use gtcore::livery::{self, Gathered, Livery, E_LIVERY_MODEL, FOLDER, SCHEMA};
+use gtcore::mod_cars::{self, Body};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -22,19 +23,23 @@ use crate::{game, value, Answer, Studio};
 
 type Problems = Vec<Problem>;
 
+const E_CAR_CHANGED: &str = "E_CAR_CHANGED";
+
 /// The largest side of a picture that the launcher takes.
 const PICTURE_SIDE: u32 = 2048;
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Do {
-    /// The cars of the game that a livery can be made for: id, name, maker, year.
+    /// The cars that a livery can be made for: id, name, maker, year. Those of the mods installed in the player's GT Beyond
+    /// come first, with `<mod id>:<car id>` as their id and the mod's name as `maker`.
     ListPaintableCars,
-    /// Add a livery for a car of the game. The mod gets a file with its layers and never the car itself; the game sells it
+    /// Add a livery for a car of the game or of an installed mod, which the project needs from then on (`depends` in
+    /// `mod.toml`). The mod gets a file with its layers and never the car itself; the game sells it
     /// as a car of its own beside the original. Layers come with `add_layer` and its field `livery`, other values of
     /// `liveries/<livery>.toml` with `set`.
     AddLivery {
-        /// Id of the game's car, as in `list_paintable_cars`.
+        /// Id of the car, as in `list_paintable_cars`.
         car: String,
         /// What players read behind the name of the car.
         name: String,
@@ -50,7 +55,16 @@ pub enum Do {
         #[serde(default)]
         paint: Option<String>,
     },
-    /// Take a livery out of the mod. Pictures it used stay for others.
+    /// Say that a livery fits its car as another mod has it now, after that mod changed the car (`changed` of
+    /// `show_livery`).
+    AcceptLiveryCar {
+        livery: String,
+        /// The car that was looked at: `car_sha256` of `show_livery`.
+        car_sha256: String,
+    },
+    /// Take a livery out of the mod. Pictures it used stay for others. The mod goes on needing the mod whose car it was for:
+    /// `still_needs` says so when no other livery is for a car of it. Your scripts may use it; else take it out of `depends`
+    /// in `mod.toml` with `set`, `others` is what is left.
     RemoveLivery { livery: String },
     /// Bring a picture of this PC into the mod for `add_layer` with `livery`: a PNG in `liveries/`, made small enough for
     /// the launcher.
@@ -82,7 +96,10 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
             let mut cars = game.cars()?;
             let there = carread::list_cars(&game.data).map_err(said)?;
             cars.retain(|car| there.iter().any(|one| one.id == car.id));
-            value(cars)
+            let own = studio.project().ok().and_then(|project| Some(gtcore::Manifest::load(project).ok()?.id));
+            let mut all = of_mods(&game, own.as_deref());
+            all.append(&mut cars);
+            value(all)
         }
         Do::AddLivery { car, name, paint } => add(studio, &car, &name, paint),
         Do::PaintLivery { livery, paint } => {
@@ -91,7 +108,7 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
             let (base, own) = match paint {
                 Some(paint) => (paint, json!(false)),
                 // Lists of the game show it beside the car's name.
-                None => (own_colour(&files_of(studio, &held.car)?), Value::Null),
+                None => (own_colour(&source_of(studio, &held.car)?)?, Value::Null),
             };
             let one_colour = own == json!(false);
             let text = set(&file, &text, &[Key::Name("base".into())], &json!(base))?;
@@ -103,10 +120,26 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
             }
             Ok(done)
         }
+        Do::AcceptLiveryCar { livery, car_sha256 } => {
+            let (text, held) = read(&studio.project()?, &livery)?;
+            let sha256 = source_of(studio, &held.car)?.sha256();
+            if sha256 != car_sha256 {
+                let text = "The mod of this car changed it once more since it was shown. Look at it again.";
+                return Err(Problem::new(E_CAR_CHANGED, text).at(file_of(&livery)).into());
+            }
+            let text = set(&file_of(&livery), &text, &[Key::Name("car_sha256".into())], &json!(sha256))?;
+            save(studio, "accept_livery_car", &held.name, &file_of(&livery), text)
+        }
         Do::RemoveLivery { livery } => {
+            let project = studio.project()?;
             // Also one that cannot be read any more.
-            files::read(&studio.project()?, &file_of(&livery))?;
-            studio.commit("remove_livery", &livery, vec![Change::remove(file_of(&livery))])
+            files::read(&project, &file_of(&livery))?;
+            let of = read(&project, &livery).ok().and_then(|(_, held)| Some(held.of_mod()?.0.to_string()));
+            let mut done = studio.commit("remove_livery", &livery, vec![Change::remove(file_of(&livery))])?;
+            if let Some(needs) = of.and_then(|of| still_needs(studio, &project, &of)) {
+                done["still_needs"] = needs;
+            }
+            Ok(done)
         }
         Do::AddLiveryPicture { source } => {
             let (name, bytes) = media::source(&source)?;
@@ -126,8 +159,12 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
                 return Err(Problem::new(E_VALUE, text).key("out").into());
             }
             let (_, held) = read(&project, &livery)?;
-            let painted = carpaint::paint_livery(made_on(studio, &held)?, &held, &project, &gtcore::job::Job::default())?;
-            let (model, paints) = if race { (painted.race_model, painted.race_paints) } else { (painted.model, painted.paints) };
+            let painted = carpaint::paint_livery(made_on(studio, &held)?, &held, &project, &Layouts::by_this_program(), &gtcore::job::Job::default())?;
+            // A car of a mod may have one model for both.
+            let (model, paints) = match painted.race_model.filter(|_| race) {
+                Some(model) => (model, painted.race_paints),
+                None => (painted.model, painted.paints),
+            };
             let paints = paints.into_iter().map(|(end, bytes)| (format!("car{end}"), bytes));
             let built = Built { files: std::iter::once(("car.gtcar".into(), model)).chain(paints).collect(), warnings: Vec::new() };
             let png = picture_of(&Shown::read(&built)?.glb(0)?, camera(from.unwrap_or(Side::ThreeQuarterFront)), None)?;
@@ -139,9 +176,29 @@ pub fn run(studio: &Studio, command: Do) -> Answer {
         }
         Do::ShowLivery { livery } => {
             let (_, held) = read(&studio.project()?, &livery)?;
-            with_car(studio, &held, |car| Ok(json!({ "model": base64::engine::general_purpose::STANDARD.encode(&car.model), "car": car.car, "over_one_colour": car.over_one_colour })))
+            if held.of_mod().is_some() {
+                // The mod may have been updated since.
+                studio.keep(|held: &mut Option<Painted>| *held = None);
+            }
+            with_car(studio, &held, |car| Ok(json!({ "model": base64::engine::general_purpose::STANDARD.encode(&car.model), "car": car.car, "over_one_colour": car.over_one_colour, "car_sha256": car.sha256, "changed": car.sha256 != held.car_sha256 })))
         }
     }
+}
+
+/// The mod `of` that the project needs without a livery for a car of it, if so.
+fn still_needs(studio: &Studio, project: &Path, of: &str) -> Option<Value> {
+    let depends = gtcore::Manifest::parse_str(&files::read_text(project, "mod.toml").ok()?).ok()?.depends;
+    let all = files::list(project).ok()?;
+    // One that cannot be read may be for it.
+    let used = all.iter().filter_map(|entry| entry.file.strip_prefix(FOLDER)?.strip_suffix(".toml")).any(|id| {
+        read(project, id).map_or(true, |(_, held)| held.of_mod().is_some_and(|(other, _)| other == of))
+    });
+    if used || !depends.iter().any(|id| id == of) {
+        return None;
+    }
+    let name = game::find(&studio.settings()).ok().and_then(|game| Some(game.mods().get(of, None)?.name.clone()));
+    let others: Vec<&String> = depends.iter().filter(|id| *id != of).collect();
+    Some(json!({ "mod": of, "name": name.unwrap_or_else(|| of.to_string()), "others": others }))
 }
 
 /// Whether the file `out` would be one of the project, however its name leads there.
@@ -191,26 +248,67 @@ fn said(e: carread::Error) -> Problem {
     Problem::new(&e.code, e.message)
 }
 
+/// The cars of the installed mods but `own`: a mod may not need itself.
+fn of_mods(game: &game::Game, own: Option<&str>) -> Vec<studio_data::GameCar> {
+    let mods = game.mods();
+    let newest = mods.mods.values().filter_map(|versions| versions.last()).filter(|one| own != Some(&one.id));
+    let mut cars: Vec<_> = newest.flat_map(|one| {
+        // Another livery's car is painted already.
+        let cars = mod_cars::cars_of(one).into_iter().filter(|car| car.body != Body::Painted);
+        cars.map(|car| studio_data::GameCar {
+            id: format!("{}:{}", one.id, car.id),
+            name: car.name,
+            maker: one.name.clone(),
+            maker_id: one.id.clone(),
+            year: 0,
+            price: 0,
+            power: 0,
+            weight: 0,
+            drive: String::new(),
+            colours: 0,
+            wheelbase: 0,
+            track: [0, 0],
+        })
+    }).collect();
+    cars.sort_by(|a, b| (&a.maker, &a.name).cmp(&(&b.maker, &b.name)));
+    cars
+}
+
+/// The files of a car of the game.
 pub(super) fn files_of(studio: &Studio, car: &str) -> Result<CarFiles, Problem> {
     let game = game::find(&studio.settings())?;
     Game::open(&game.data).and_then(|mut game| game.car_files(car)).map_err(said)
 }
 
-/// The car's files, if they are those the livery was made on.
-fn made_on(studio: &Studio, livery: &Livery) -> Result<CarFiles, Problem> {
-    let wrong = |text: String| Err(Problem::new(carpaint::made::E_LIVERY_OTHER_CAR, text).at(file_of(&livery.id)));
-    if livery.of_mod().is_some() {
-        return wrong("Only the game's own cars can be painted yet.".into());
+/// The files of `car`, one of the game or of an installed mod.
+fn source_of(studio: &Studio, car: &str) -> Result<Source, Problem> {
+    let game = game::find(&studio.settings())?;
+    let mods = game.mods();
+    let folder = |id: &str| mods.get(id, None).map(|one| PathBuf::from(&one.root));
+    if let Some((of, _)) = mod_cars::of_mod(car).filter(|(of, _)| folder(of).is_none()) {
+        return Err(game::missing(of));
     }
-    let files = files_of(studio, &livery.car)?;
-    if files.sha256() != livery.car_sha256 {
-        return wrong(format!("This livery was made on another version of {} than the one in your game.", files.car.name));
-    }
-    Ok(files)
+    let mut of_game = |car: &str| files_of(studio, car).map_err(|e| gtcore::CoreError::new(&e.code, e.message));
+    carpaint::find(car, &folder, &mut of_game).map_err(Problem::from)
 }
 
-fn own_colour(files: &CarFiles) -> String {
-    files.car.colours.first().map_or_else(|| "#ffffff".into(), |colour| colour.colour.clone())
+/// The car's files. Those of the game are the ones the livery was made on; that of a mod is as the mod has it now.
+fn made_on(studio: &Studio, livery: &Livery) -> Result<Source, Problem> {
+    let source = source_of(studio, &livery.car).map_err(|problem| problem.at(file_of(&livery.id)))?;
+    match &source {
+        Source::Game(files) if livery.of_mod().is_none() && files.sha256() != livery.car_sha256 => {
+            let text = format!("This livery was made on another version of {} than the one in your game.", files.car.name);
+            Err(Problem::new(carpaint::made::E_LIVERY_OTHER_CAR, text).at(file_of(&livery.id)))
+        }
+        _ => Ok(source),
+    }
+}
+
+fn own_colour(source: &Source) -> Result<String, Problem> {
+    match source {
+        Source::Game(files) => Ok(files.car.colours.first().map_or_else(|| "#ffffff".into(), |colour| colour.colour.clone())),
+        Source::Mod(car) => Ok(car.colour()?),
+    }
 }
 
 fn add(studio: &Studio, car: &str, name: &str, paint: Option<String>) -> Answer {
@@ -220,7 +318,7 @@ fn add(studio: &Studio, car: &str, name: &str, paint: Option<String>) -> Answer 
         let text = "This mod has a car model of its own. A mod with liveries holds none: make the livery in a mod of its own.";
         return Err(Problem::new(E_LIVERY_MODEL, text).into());
     }
-    let read = files_of(studio, car)?;
+    let read = source_of(studio, car)?;
     let livery = Livery {
         id: free_id(name, car, &all),
         schema: SCHEMA.into(),
@@ -228,7 +326,7 @@ fn add(studio: &Studio, car: &str, name: &str, paint: Option<String>) -> Answer 
         car: car.into(),
         car_sha256: read.sha256(),
         over_original: paint.is_none(),
-        base: paint.unwrap_or_else(|| own_colour(&read)),
+        base: paint.map_or_else(|| own_colour(&read), Ok)?,
         layers: Vec::new(),
     };
     let file = file_of(&livery.id);
@@ -236,7 +334,16 @@ fn add(studio: &Studio, car: &str, name: &str, paint: Option<String>) -> Answer 
     project::livery(&file, &text)?;
     // Says at once when the car has no paint that can be told from the rest.
     let over_one_colour = with_car(studio, &livery, |car| Ok(json!(car.over_one_colour)))?;
-    let mut done = studio.commit("add_livery", &livery.name, vec![Change::put(file, text)])?;
+    let mut changes = vec![Change::put(file, text)];
+    if let Some((of, _)) = livery.of_mod() {
+        let manifest = files::read_text(&project, "mod.toml")?;
+        let mut depends = gtcore::Manifest::parse_str(&manifest).map_err(Problem::from)?.depends;
+        if !depends.iter().any(|id| id == of) {
+            depends.push(of.into());
+            changes.push(Change::put("mod.toml", set("mod.toml", &manifest, &[Key::Name("depends".into())], &json!(depends))?));
+        }
+    }
+    let mut done = studio.commit("add_livery", &livery.name, changes)?;
     done["livery"] = json!(livery.id);
     if !livery.over_original {
         done["over_one_colour"] = over_one_colour;
@@ -256,7 +363,7 @@ fn free_id(name: &str, car: &str, all: &[files::FileEntry]) -> String {
     std::iter::once(id.clone()).chain((2..).map(|n| format!("{id}_{n}"))).find(free).expect("a number is free")
 }
 
-/// A car of the game as the painter takes it. The last one is kept: the view asks for it with every move of a layer.
+/// A car as the painter takes it. The last one is kept: the view asks for it with every move of a layer.
 pub(super) struct Painted {
     key: String,
     car: CarFile,
@@ -264,6 +371,10 @@ pub(super) struct Painted {
     model: Vec<u8>,
     pub marked: Marked,
     over_one_colour: Option<OverOneColour>,
+    /// Of a mod's car: the colour under what its author painted.
+    pub own_colour: Option<String>,
+    /// Of its model. A mod may have changed it since the livery was made.
+    sha256: String,
 }
 
 /// The cars whose numbers or sponsors stay under one colour. Seen by eye on every car the game sells in several colours: its
@@ -298,7 +409,14 @@ pub(super) fn with_car<R>(studio: &Studio, livery: &Livery, work: impl FnOnce(&P
     studio.keep(|held: &mut Option<Painted>| {
         if held.as_ref().is_none_or(|car| car.key != key) {
             *held = None;
-            let read = made_on(studio, livery)?;
+            let read = match made_on(studio, livery)? {
+                Source::Game(files) => files,
+                Source::Mod(car) => {
+                    *held = Some(painted_mod(key, car)?);
+                    return work(held.as_ref().expect("just made"));
+                }
+            };
+            let sha256 = read.sha256();
             let car = studio_import::Helper::default().convert_car(read).map_err(|e| Problem::new(&e.code, e.message))?;
             let copy = carpaint::copied(&car, &car.menu, 1)?;
             if !copy.car.materials.values().any(|is| is.kind == Some(Finish::Paint)) {
@@ -308,10 +426,16 @@ pub(super) fn with_car<R>(studio: &Studio, livery: &Livery, work: impl FnOnce(&P
             // Laid out as over the game's paint, so that one model serves both ways of painting.
             let flat = carpaint::flat(&copy.glb, &copy.car, true)?;
             let over_one_colour = OverOneColour::of(&livery.car, car.car.colours.len(), carpaint::has_primers(&copy.glb)?);
-            *held = Some(Painted { key, over_one_colour, car: copy.car, model: flat.model, marked: flat.marked });
+            *held = Some(Painted { key, over_one_colour, car: copy.car, model: flat.model, marked: flat.marked, own_colour: None, sha256 });
         }
         work(held.as_ref().expect("just made"))
     })
+}
+
+fn painted_mod(key: String, car: ModCar) -> Result<Painted, Problems> {
+    let view = car.view(&Layouts::by_this_program(), &gtcore::job::Job::default())?;
+    let over_one_colour = view.pictures.then_some(OverOneColour { what: "pictures", message: "The author's own pictures on the paint go under this colour." });
+    Ok(Painted { key, car: view.car, model: view.model, marked: view.marked, over_one_colour, own_colour: Some(view.colour), sha256: Source::Mod(car).sha256() })
 }
 
 /// The finished mod asks for a GT Beyond that paints, and what a livery names has to be there.
@@ -322,8 +446,13 @@ pub fn build(_: &Studio, project: &Path, stage: &mut Stage) -> Result<(), Proble
     }
     let manifest = gtcore::Manifest::parse_str(&files::read_text(project, "mod.toml")?).map_err(Problem::from)?;
     let mut wrong = Vec::new();
-    for (file, error) in found.finish(&manifest).1 {
-        if file == "mod.toml" { stage.newest = true } else { wrong.push(project::livery_problem(&file, error)) }
+    let (liveries, problems) = found.finish(&manifest);
+    for (file, error) in problems {
+        if file == "mod.toml" {
+            stage.needs(if liveries.iter().any(|one| one.of_mod().is_some()) { mod_cars::SINCE } else { livery::SINCE });
+        } else {
+            wrong.push(project::livery_problem(&file, error));
+        }
     }
     if wrong.is_empty() { Ok(()) } else { Err(wrong) }
 }

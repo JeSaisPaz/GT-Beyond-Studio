@@ -6,7 +6,7 @@ import { h, icon } from "../dom.js";
 import { button, buttons, pathField, textField } from "../fields.js";
 import { problemText, t } from "../i18n.js";
 import { idFrom } from "../ids.js";
-import { openTutorials } from "./tutorials.js";
+import { communityButtons, openTutorials } from "./tutorials.js";
 import type { Settings } from "./settings.js";
 
 interface Recent {
@@ -85,6 +85,7 @@ export async function startPage(options: { begin(reply: Reply<Project>): Promise
       h("button.plain", { type: "button", title: t("settings"), onclick: () => void options.settings() }, icon("settings"))),
     h("div.start-body", {},
       h("div.tiles", {}, tile("folder-plus", t("start.new"), t("start.newNote"), () => showForm(true)), tile("folder-open", t("start.open"), t("start.openNote"), () => void openFolder()),
-        tile("book-open", t("tutorials"), t("tutorials.note"), openTutorials)),
+        tile("book-open", t("tutorials"), t("tutorials.note"), openTutorials),
+        buttons(...communityButtons())),
       h("div.side", {}, make, recents, said)));
 }

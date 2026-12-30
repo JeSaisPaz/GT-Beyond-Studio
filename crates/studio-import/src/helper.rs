@@ -12,7 +12,7 @@ use crate::broker::{
 };
 use crate::sandbox;
 use crate::scene::{Files, Scene};
-use crate::{ImportError, Limits, UNLOCKED, fbx, gltf};
+use crate::{ImportError, Limits, MAX_ALL_FILES, UNLOCKED, fbx, gltf};
 
 /// The hidden mode `import-helper`: `args` are those after it. Returns the exit code.
 /// Call it first thing in `main`, before the program starts threads.
@@ -36,11 +36,14 @@ fn run(confinement: sandbox::Confinement) -> io::Result<()> {
     let mut pipe = Pipe {
         input: io::stdin().lock(),
         output: &mut out,
+        largest: MAX_ALL_FILES,
     };
     write_frame(pipe.output, b'H', &[])?;
-    let request: Request = serde_json::from_slice(&read_frame(&mut pipe.input)?.1)?;
+    let request: Request = serde_json::from_slice(&read_frame(&mut pipe.input, MAX_ALL_FILES)?.1)?;
+    let caps = request.job.caps();
+    pipe.largest = caps.file;
     let inputs = (0..request.inputs.min(MAX_BLOBS))
-        .map(|_| read_frame(&mut pipe.input).map(|(_, data)| data))
+        .map(|_| read_frame(&mut pipe.input, caps.file).map(|(_, data)| data))
         .collect::<io::Result<Vec<_>>>()?;
     let unlocked = !confinement.files || !confinement.network;
     if unlocked {
@@ -119,8 +122,7 @@ fn work(
             race_wheel,
             info,
         };
-        let mut car =
-            carread::convert(files).map_err(|e| ImportError::new(&e.code, e.message))?;
+        let mut car = carread::convert(files).map_err(|e| ImportError::new(&e.code, e.message))?;
         let models = vec![take(&mut car.menu.glb), take(&mut car.race.glb)];
         return done(&car, models);
     }
@@ -138,6 +140,20 @@ fn work(
         Job::CheckModel => {
             gltf::check(&input, &mut scene)?;
             done(&scene.checked()?, Vec::new())
+        }
+        Job::Track => {
+            scene.track = Some(Vec::new());
+            gltf::read(&input, files, &mut scene)?;
+            drop(input);
+            let (report, glb) = scene.finish_track()?;
+            done(&report, vec![glb])
+        }
+        Job::TrackGeometry { scenery } => {
+            scene.track = Some(Vec::new());
+            scene.no_pictures = !scenery;
+            gltf::read_alone(&input, &mut scene)?;
+            drop(input);
+            done(&(), vec![scene.geometry(scenery)?.to_bytes()])
         }
         Job::Picture { options, limits } => {
             let mut picture =
@@ -223,13 +239,15 @@ fn convert(
 struct Pipe<'a, W: Write> {
     input: io::StdinLock<'a>,
     output: &'a mut W,
+    /// Of one file the program sends.
+    largest: u64,
 }
 
 impl<W: Write> Files for Pipe<'_, W> {
     fn get(&mut self, name: &str) -> Result<Vec<u8>, &'static str> {
         let gone = |_| "it could not be read";
         write_frame(self.output, b'G', name.as_bytes()).map_err(gone)?;
-        match read_frame(&mut self.input).map_err(gone)? {
+        match read_frame(&mut self.input, self.largest).map_err(gone)? {
             (FOUND, data) => Ok(data),
             (NOT_FOUND, _) => Err("it is not beside the model"),
             (TOO_BIG, _) => Err("it is too large"),

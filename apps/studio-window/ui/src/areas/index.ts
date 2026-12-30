@@ -11,6 +11,7 @@ import { scripts } from "./scripts/scripts.js";
 import { data } from "./data/data.js";
 import { championships } from "./championships/championships.js";
 import { publish } from "./publish/publish.js";
+import { tracks } from "./tracks/tracks.js";
 import { test } from "./test/test.js";
 
-export const areas: Area[] = [cars, paint, liveries, menus, pictures, sounds, data, championships, scripts, test, publish];
+export const areas: Area[] = [cars, paint, liveries, tracks, menus, pictures, sounds, data, championships, scripts, test, publish];

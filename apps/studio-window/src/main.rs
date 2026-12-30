@@ -82,6 +82,18 @@ fn open_tutorials(language: String) {
     studio_app::open_in_browser(&format!("https://gtbeyond.android-dev-network.win{page}"));
 }
 
+/// Our Discord server and website, as the site has them (its src/address.ts), in the user's browser.
+/// The page only says which of the two: no other address can be opened.
+#[tauri::command]
+fn open_community(place: String) {
+    let address = match place.as_str() {
+        "discord" => "https://discord.gg/bjzzBpYZb8",
+        "website" => "https://gtbeyond.android-dev-network.win",
+        _ => return,
+    };
+    studio_app::open_in_browser(address);
+}
+
 /// The page has something that is not saved: it is asked before the window closes.
 #[derive(Default)]
 struct AskFirst(AtomicBool);
@@ -121,7 +133,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            call, file_bytes, choose, choose_files, ask_before_closing, close_window, open_tutorials, update::update_look, update::update_install
+            call, file_bytes, choose, choose_files, ask_before_closing, close_window, open_tutorials, open_community, update::update_look, update::update_install
         ])
         .build(tauri::generate_context!())
         .expect("the window could not be opened")

@@ -792,7 +792,9 @@ pub fn build(studio: &Studio, project: &Path, stage: &mut Stage) -> std::result:
                     stage.warnings.extend(built.warnings);
                     for (name, content) in built.files {
                         if name.ends_with(".gtcar") || name.ends_with(".gtpaint") {
-                            stage.newest |= gtcar::is_newer(&content).map_err(|e| Problem::new("E_CAR_BUILD", e.to_string()).at(&car_file(&entry.id)))?;
+                            if gtcar::is_newer(&content).map_err(|e| Problem::new("E_CAR_BUILD", e.to_string()).at(&car_file(&entry.id)))? {
+                                stage.needs(gtcar::SINCE);
+                            }
                         }
                         car_bytes = car_bytes.saturating_add(content.len());
                         stage.put(format!("cars/{name}"), content);

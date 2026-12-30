@@ -286,6 +286,8 @@ struct Workshop {
     mine: Vec<Value>,
     /// Why the next page is refused.
     page_refusal: Option<&'static str>,
+    /// The status and code with which the next mod is refused.
+    mod_refusal: Option<(u16, &'static str)>,
 }
 
 fn serve(mut stream: TcpStream, workshop: &Mutex<Workshop>) {
@@ -319,6 +321,10 @@ fn serve(mut stream: TcpStream, workshop: &Mutex<Workshop>) {
         _ if value("authorization:").is_none() && path != "/mods/my-mod" => (401, json!({})),
         ("GET", "/me/mods", _) => (200, json!({ "mods": workshop.mine })),
         ("POST", "/mods", _) if !workshop.linked => (403, json!({ "error": { "code": "github_needed", "message": "link GitHub" } })),
+        ("POST", "/mods", _) if workshop.mod_refusal.is_some() => {
+            let (status, code) = workshop.mod_refusal.unwrap();
+            (status, json!({ "error": { "code": code, "message": "no" } }))
+        }
         ("POST", "/mods", _) => (201, json!({ "version": "0.1.0", "review_state": "pending" })),
         ("HEAD", _, Some(hash)) => (if workshop.shots.contains(hash) { 200 } else { 404 }, json!({})),
         ("PUT", _, Some(hash)) => {
@@ -450,6 +456,15 @@ fn update_page_sends_only_changed_shots(dir: &Path, server: &str, workshop: &Mut
     let sent = t.ok("publish", json!({}));
     assert_eq!((&sent["review_state"], &sent["page"]), (&json!("pending"), &json!("pending")), "{sent}");
     assert_eq!(puts(), [page.clone()]);
+
+    // What keeps a large mod out has its own words in the window.
+    for (status, code, problem) in [(403, "large_needs_approved_mod", "E_LARGE_FIRST"), (507, "server_full", "E_SERVER_FULL"), (422, "upload_damaged", "E_UPLOAD_DAMAGED")] {
+        workshop.lock().unwrap().mod_refusal = Some((status, code));
+        let problems = t.studio.call("publish", json!({})).unwrap_err();
+        assert_eq!(problems[0].code, problem, "{problems:?}");
+    }
+    workshop.lock().unwrap().mod_refusal = None;
+    puts();
 
     // A page the Workshop refuses leaves the mod sent, and says why.
     workshop.lock().unwrap().page_refusal = Some("no such words");
