@@ -353,7 +353,7 @@ dependencies = [
 [[package]]
 name = "carmesh"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "serde",
  "serde_json",
@@ -362,7 +362,7 @@ dependencies = [
 [[package]]
 name = "carpaint"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "bcdec_rs",
  "carmesh",
@@ -383,7 +383,7 @@ dependencies = [
 [[package]]
 name = "carread"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "flate2",
  "gtcore",
@@ -396,7 +396,7 @@ dependencies = [
 [[package]]
 name = "carrender"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "gltf",
  "image",
@@ -1486,7 +1486,7 @@ dependencies = [
 [[package]]
 name = "gtcar"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "bevy_mikktspace",
  "crc32fast",
@@ -1497,7 +1497,7 @@ dependencies = [
 [[package]]
 name = "gtcore"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "aes",
  "cbc",
@@ -1570,7 +1570,7 @@ dependencies = [
 [[package]]
 name = "gtmod"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "getrandom 0.4.4",
  "gtcore",
@@ -1599,7 +1599,7 @@ dependencies = [
 [[package]]
 name = "gtts-vm"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 
 [[package]]
 name = "hashbrown"
@@ -1627,7 +1627,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 [[package]]
 name = "hdart"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "resvg",
 ]
@@ -5616,7 +5616,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "workshop-client"
 version = "0.6.0"
-source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#59aba9d068066aa505451abdd542d713fac71434"
+source = "git+https://github.com/JeSaisPaz/GT-PSP-Decomp?tag=v0.6.0#b01f8821c3e055ee2df05f6b704a5506277d5b74"
 dependencies = [
  "gtcore",
  "rustls",

@@ -2,6 +2,8 @@
 
 Make mods for [GT Beyond](https://github.com/JeSaisPaz/GT-Beyond) without writing code.
 
+**[Website and tutorials](https://gtbeyond.android-dev-network.win/studio) · [Discord](https://discord.gg/bjzzBpYZb8) · [Download](https://github.com/JeSaisPaz/GT-Beyond-Studio/releases) · [The game](https://github.com/JeSaisPaz/GT-Beyond)**
+
 - **Cars:** bring in a 3D model (.glb, .gltf, .fbx, .obj) or start from a car of your own game. The Studio finds the wheels, puts the
   car on the ground, repairs it and makes the simpler versions the game shows from far away.
 - **Paint:** up to 32 colours for each car, with pictures, stripes, shapes and text placed right on the body.
