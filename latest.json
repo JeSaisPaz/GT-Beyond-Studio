@@ -1,15 +1,15 @@
 {
-  "version": "0.2.0",
-  "notes": "For GT Beyond 0.5.0. The two belong together: update both. Studio 0.1.0 cannot start a test in GT Beyond 0.5.0, and this version needs 0.5.0. If yours does not fit, the Studio says which one to update.\nNew\nA page for your mod: in Publish you can give your mod a page in the Workshop, with a text, pictures, YouTube videos, a colour and the address of its GitHub repository. Players see it on the website once it is approved.\nUpdates from GitHub: name your repository on the page and put a file gtbeyond.txt with the id of your mod into it. New releases then come to the Workshop by themselves and wait for approval.\nFind in the game: in Pictures, click on anything in the running test game and the Studio shows which picture it is, ready to be replaced.",
-  "pub_date": "2026-12-29T23:51:40Z",
+  "version": "0.3.0",
+  "notes": "For GT Beyond 0.6.0. The two belong together: update both. If yours does not fit, the Studio says which one to update.\nNew: the livery editor\nIn Liveries, pick any of the game's 837 cars and paint it: a colour, stripes, shapes, text and your own pictures, placed on the car in 3D, with the mouse or the keyboard.\nTest in the game paints your cars and starts GT Beyond with them. You see how far it is and can cancel.\nYour mod holds only your layers. Each player's GT Beyond paints the car from the player's own disc.",
+  "pub_date": "2026-12-30T05:56:08Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.2.0/GT-Beyond-Studio_0.2.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc25sT0pIWFg1aWw0ZlZTWUpGLzBlR2xTSThJUDZHdjhHclNGc3IyRWJwOXhOQUVXeklSeDkyZzE5NkljcTZDWHRraTJOMWFpVDZiN3JBRWx0MXNpbndrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTg4MzAxCWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjIuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4yLjAKSEc0QjZHRHJ5WW1UcWtiYldQWUdZQTBqbStOYW16T043UEIxdHc5ZlZXdVkwdW1HckdDZU4xeDN1NlNXL1liZ00ybjNFankvbFUzNGR0Yk9scFh6QXc9PQo="
+      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.3.0/GT-Beyond-Studio_0.3.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc3V2T1YybmIzNUt6ZmhWTmVwVkFQOFhXaTVsd1FyZzMwR1hwVGRNNWV1azBHZEQ4VnUzUHNMaVkyVkE2c1hsREJmWEVJMjFNYzJCc1hCVnpGV3N3cUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjEwMTY5CWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjMuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjAKcjBSNkJiMExiU01Rd1orcFF0cmJlWmRIT3VyY2g2UWM1VGF2cDcwaHF3NTBYSGFDc2VBWVZhSVBWUXVheXB5elBpcUlwZFBKdTFWaVBsR3pndGpGQ0E9PQo="
     },
     "linux-x86_64": {
-      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.2.0/GT-Beyond-Studio_0.2.0_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc3V1YWV6bVE3TWdQTVYwUm0yNnBzcW40Q3kyZVBHRUY5QTJieUU1QXlaS3drcTg2Z0x0Y2dKR1JDNGVBNmI2RHU5VnU4TXl3dm5yaTFPOG5xc3JJUEE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTg4MzAyCWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjIuMF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMi4wCk1EWVFISmY3YWxyNytnMngyR1JNUmJqTVdlZTIwRVlNZEY4N01ITWdta1FhdGNrVUVKeFlIVEJQSENMTjIva3BlenJZNG0yQW12Tlc5SGxwcmNDa0JRPT0K"
+      "url": "https://github.com/JeSaisPaz/GT-Beyond-Studio/releases/download/v0.3.0/GT-Beyond-Studio_0.3.0_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZTZIRHRzOWhYc29Fa1lBK2RYczNCTjJOSnZva2pyb1JuZVcyS0FITEoyWEpURjNuSGdqRVFHdCtZQUVuTFQyVXM1Q2RzT2pnandTVFNva04zK1pJcUthNytOZGFXY3dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjEwMTY5CWZpbGU6R1QtQmV5b25kLVN0dWRpb18wLjMuMF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMy4wCjRFVWtXQTkwdjlUQnBOdFhsMmJ4ZkFjWHVGcjhNY295RjZ2TkRhdXdGeU5SL2VFTVVRZ09tUHVMOHBMV1FMVmdaWVNCM1ZBN3ZCTmczM0syc0VWMUFRPT0K"
     }
   }
 }
