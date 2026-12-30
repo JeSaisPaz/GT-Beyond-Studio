@@ -17,4 +17,7 @@ jobs:
       - run: |
           cargo fetch --locked
           npm ci --no-audit --no-fund --prefix "$(dirname "$(ls ~/.cargo/git/checkouts/gt-psp-decomp-*/*/tools/adhoc/package.json | head -1)")"
+      # GCC 15 adds checks to unoptimised builds that need libstdc++, which the painter's C++ is not linked with.
       - run: cargo test --workspace
+        env:
+          CXXFLAGS: -D_GLIBCXX_NO_ASSERTIONS
